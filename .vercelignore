@@ -1,0 +1,8 @@
+# Exclude unrelated local directories & runtime secrets from Vercel builds
+projects/
+Portfolio Journey/
+Program Files/
+data/auth-credentials.json
+data/views.json
+.env
+.env*.local

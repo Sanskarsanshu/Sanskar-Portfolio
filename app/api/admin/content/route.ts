@@ -4,13 +4,18 @@ import { decrypt } from "@/lib/auth";
 import fs from "fs";
 import path from "path";
 
-const DATA_FILE = path.join(process.cwd(), "data", "portfolio-content.json");
+const BUNDLED_DATA_FILE = path.join(process.cwd(), "data", "portfolio-content.json");
+const WRITABLE_DATA_FILE = process.env.VERCEL
+  ? path.join("/tmp", "portfolio-data", "portfolio-content.json")
+  : BUNDLED_DATA_FILE;
 
 function readContent() {
   try {
-    if (fs.existsSync(DATA_FILE)) {
-      const data = fs.readFileSync(DATA_FILE, "utf-8");
-      return JSON.parse(data);
+    if (fs.existsSync(WRITABLE_DATA_FILE)) {
+      return JSON.parse(fs.readFileSync(WRITABLE_DATA_FILE, "utf-8"));
+    }
+    if (WRITABLE_DATA_FILE !== BUNDLED_DATA_FILE && fs.existsSync(BUNDLED_DATA_FILE)) {
+      return JSON.parse(fs.readFileSync(BUNDLED_DATA_FILE, "utf-8"));
     }
   } catch (err) {
     console.error("[CONTENT-API] Error reading content:", err);
@@ -18,13 +23,13 @@ function readContent() {
   return {};
 }
 
-function writeContent(data: any) {
+function writeContent(data: unknown) {
   try {
-    const dir = path.dirname(DATA_FILE);
+    const dir = path.dirname(WRITABLE_DATA_FILE);
     if (!fs.existsSync(dir)) {
       fs.mkdirSync(dir, { recursive: true });
     }
-    fs.writeFileSync(DATA_FILE, JSON.stringify(data, null, 2), "utf-8");
+    fs.writeFileSync(WRITABLE_DATA_FILE, JSON.stringify(data, null, 2), "utf-8");
     return true;
   } catch (err) {
     console.error("[CONTENT-API] Error writing content:", err);

@@ -484,12 +484,12 @@ export const OTHER_PROJECTS: ProjectDetail[] = [
       "Architected a multi-tenant SaaS platform featuring an asynchronous email processing pipeline decoupled from the request lifecycle. The system uses Celery workers and Redis for throttling, bounce protection, and domain verification independently of the API. Built a stateless FastAPI microservice for AI resume scoring (ATS) and LLM job matching, scaling horizontally for high throughput.",
     badge: "Distributed SaaS",
     accent: "#1a3a1a",
-    logo: "/projects/ai-career/first.png",
+    logo: "/journey/textures/gallery/resumebuilderprzod_painted.webp",
     media: [
       {
         id: "ai-1",
         title: "Resume\nAnalyzer",
-        image: "/projects/ai-career/mainpage.png",
+        image: "/journey/textures/gallery/resumebuilderprzod_painted.webp",
         credit: "AI OS · LLM ENGINE",
         meta: ["ATS SCORING", "LLM MATCH"],
         accent: "#1a3a1a",
@@ -546,12 +546,12 @@ export const OTHER_PROJECTS: ProjectDetail[] = [
     details: "A privacy-first local RAG system designed to process sensitive documents offline without relying on cloud APIs, utilizing local embeddings and quantized open-source LLMs.",
     badge: "Open Source",
     accent: "#0e7490",
-    logo: "/journey/textures/gallery/nexusragprzod.webp",
+    logo: "/journey/textures/gallery/nexusragprzod_painted.webp",
     media: [
       {
         id: "nx-1",
         title: "Local RAG",
-        image: "/journey/textures/gallery/nexusragprzod.webp",
+        image: "/journey/textures/gallery/nexusragprzod_painted.webp",
         credit: "NEXUS · RAG PIPELINE",
         meta: ["OFFLINE", "PRIVACY"],
         accent: "#0e7490",
@@ -569,12 +569,12 @@ export const OTHER_PROJECTS: ProjectDetail[] = [
     details: "A life-saving platform connecting blood donors with recipients in real-time using geolocation routing, smart matching algorithms, and instant push notifications.",
     badge: "Social Impact",
     accent: "#b91c1c",
-    logo: "/journey/textures/gallery/jeevandropprzod.webp",
+    logo: "/journey/textures/gallery/jeevandropprzod_painted.webp",
     media: [
       {
         id: "jd-1",
         title: "Donation Network",
-        image: "/journey/textures/gallery/jeevandropprzod.webp",
+        image: "/journey/textures/gallery/jeevandropprzod_painted.webp",
         credit: "JEEVANDROP · HEALTHCARE",
         meta: ["REAL-TIME", "GEOLOCATION"],
         accent: "#b91c1c",
@@ -592,12 +592,12 @@ export const OTHER_PROJECTS: ProjectDetail[] = [
     details: "Empowering farmers with AI-driven crop disease diagnostics from smartphone photos and localized weather-based yield forecasting to maximize agricultural output.",
     badge: "Agritech",
     accent: "#15803d",
-    logo: "/journey/textures/gallery/krishisakhiprzod.webp",
+    logo: "/journey/textures/gallery/krishisakhiprzod_painted.webp",
     media: [
       {
         id: "ks-1",
         title: "Crop Diagnostics",
-        image: "/journey/textures/gallery/krishisakhiprzod.webp",
+        image: "/journey/textures/gallery/krishisakhiprzod_painted.webp",
         credit: "KRISHI SAKHI · AI",
         meta: ["AGRITECH", "ML"],
         accent: "#15803d",

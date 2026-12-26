@@ -9,7 +9,7 @@ export default function IntroductionAdminPage() {
     name: "Sanskar Singh",
     title: "Full Stack Developer | Web Applications & Systems",
     bio: "I build full-stack systems, AI-powered applications, and reliable web products from architecture to deployment.",
-    resumeUrl: "/resume.pdf",
+    resumeUrl: "/cv_en.pdf",
   });
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
 

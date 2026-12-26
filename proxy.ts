@@ -5,7 +5,7 @@ import { jwtVerify } from "jose/jwt/verify";
 const secretKey = process.env.SESSION_SECRET || "fallback_default_secret_only_for_dev";
 const key = new TextEncoder().encode(secretKey);
 
-export async function middleware(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const sessionCookie = request.cookies.get("session")?.value;
 

@@ -26,17 +26,47 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
-  // Emits a minimal server bundle at `.next/standalone/` so the Docker
-  // runtime image can drop npm/node_modules entirely and just run
-  // `node server.js`. Trims the final image to ~100 MB.
-  output: "standalone",
+  // Emit `.next/standalone/` only for Docker builds; Vercel uses its native
+  // Build Output API and skips unnecessary standalone file duplication.
+  ...(process.env.DOCKER_BUILD === "true" ? { output: "standalone" } : {}),
   outputFileTracingRoot: process.cwd(),
+
+  // Prevent large static assets in `public/` (served directly by Vercel CDN)
+  // and local nested project directories from bloating Serverless Functions.
+  outputFileTracingExcludes: {
+    "*": [
+      "./public/Backgrounds/**",
+      "./public/journey/**",
+      "./public/projects/**",
+      "./public/certificates/**",
+      "./projects/**",
+      "./Portfolio Journey/**",
+      "./Program Files/**",
+    ],
+  },
+
+  images: {
+    remotePatterns: [
+      { protocol: "https", hostname: "images.unsplash.com" },
+      { protocol: "https", hostname: "images.higgs.ai" },
+      { protocol: "https", hostname: "d8j0ntlcm91z4.cloudfront.net" },
+    ],
+  },
 
   async headers() {
     return [
       {
         source: "/:path*",
         headers: securityHeaders,
+      },
+      {
+        source: "/(certificates|projects|Backgrounds)/:path*",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, max-age=31536000, immutable",
+          },
+        ],
       },
     ];
   },

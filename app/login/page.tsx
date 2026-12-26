@@ -2,15 +2,15 @@
 
 import { useEffect, useRef, useState, Suspense } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 
 type AuthMode = "login" | "forgot_email" | "forgot_otp" | "forgot_new_password";
 
 function LoginFormInner() {
   const containerRef = useRef<HTMLDivElement>(null);
-  const router = useRouter();
   const searchParams = useSearchParams();
-  const fromPath = searchParams.get("from") || "/admin";
+  const rawFrom = searchParams.get("from") || "/admin";
+  const fromPath = rawFrom.startsWith("/") && !rawFrom.startsWith("//") ? rawFrom : "/admin";
 
   // Mode & Form state
   const [mode, setMode] = useState<AuthMode>("login");
@@ -123,11 +123,10 @@ function LoginFormInner() {
 
       setSuccessMsg("Access Granted. Launching mainframe...");
       
-      // Navigate to destination
+      // Full navigation ensures fresh session cookie + clean RSC tree without router.refresh() race
       setTimeout(() => {
-        router.push(fromPath || "/admin");
-        router.refresh();
-      }, 500);
+        window.location.assign(fromPath);
+      }, 450);
     } catch {
       setError("Connection error. Please check your network and retry.");
       setLoading(false);
@@ -243,9 +242,8 @@ function LoginFormInner() {
 
       setSuccessMsg("Password successfully reset! Authenticating into mainframe...");
       setTimeout(() => {
-        router.push(fromPath || "/admin");
-        router.refresh();
-      }, 500);
+        window.location.assign(fromPath);
+      }, 450);
     } catch {
       setError("Network error while updating password.");
       setLoading(false);

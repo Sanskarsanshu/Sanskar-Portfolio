@@ -7,7 +7,9 @@ export interface AdminCredentials {
   updatedAt?: string;
 }
 
-const DATA_DIR = path.join(process.cwd(), "data");
+const DATA_DIR = process.env.VERCEL
+  ? path.join("/tmp", "portfolio-data")
+  : path.join(process.cwd(), "data");
 const CREDENTIALS_FILE = path.join(DATA_DIR, "auth-credentials.json");
 
 /**

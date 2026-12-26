@@ -18,6 +18,7 @@ import { PROJECTS, OTHER_PROJECTS, type Project, type ProjectDetail } from "@/li
 import { JOURNEY, ACHIEVEMENTS } from "@/lib/journey";
 import { SITE_CONFIG } from "@/lib/config";
 import SystemStatusPill from "@/components/SystemStatusPill";
+import ViewCounter from "@/components/ViewCounter";
 import GitHubTelemetry from "@/components/GitHubTelemetry";
 import CommandPalette from "@/components/CommandPalette";
 import OtherProjectsSection from "@/components/OtherProjectsSection";
@@ -76,7 +77,7 @@ export default function Home() {
 
         {/* Header */}
         <header className="fixed top-0 inset-x-0 z-50 px-6 sm:px-10 md:px-14 py-5 flex items-center justify-between pointer-events-none">
-          <div className="flex items-center gap-3 pointer-events-auto">
+          <div className="flex items-center gap-2 sm:gap-3 pointer-events-auto">
             <span
               data-cursor="hover"
               className="text-sm font-semibold tracking-tight text-ice-100 whitespace-nowrap"
@@ -84,12 +85,14 @@ export default function Home() {
               SANSKAR
             </span>
             <SystemStatusPill />
+            <ViewCounter />
           </div>
           <div className="flex items-center gap-2 pointer-events-auto">
             <TubesCursorToggle />
             <SeasonPicker />
             <Link
               href="/admin"
+              prefetch={false}
               data-cursor="hover"
               className="frost-btn !py-1.5 !px-2.5 sm:!px-3 !text-xs flex items-center gap-1.5 group"
               title="Edit Portfolio (Admin Protected)"

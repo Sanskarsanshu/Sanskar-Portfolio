@@ -2,7 +2,6 @@
 
 import React, { useState, useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { logout } from "@/app/actions/auth";
 import {
   Search,
   LayoutDashboard,
@@ -298,11 +297,17 @@ function IconNavigation({
           <Settings size={20} />
         </IconNavButton>
         
-        <form action={logout} className="w-full flex justify-center">
-          <IconNavButton title="Log out">
-            <LogOut size={20} className="text-red-400" />
-          </IconNavButton>
-        </form>
+        <IconNavButton
+          title="Log out"
+          onClick={async () => {
+            try {
+              await fetch("/api/auth/logout", { method: "POST" });
+            } catch {}
+            window.location.assign("/login");
+          }}
+        >
+          <LogOut size={20} className="text-red-400" />
+        </IconNavButton>
       </div>
     </aside>
   );
