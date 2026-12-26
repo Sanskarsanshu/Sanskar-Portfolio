@@ -1,15 +1,18 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { useTubesCursor } from "@/components/TubesCursorProvider";
 
 // Soft "ice halo" cursor: the native cursor stays visible, and a faint cold
 // glow lerps after it as ambient theming. On interactive elements the halo
 // expands and brightens so the user gets feedback without a hijacked cursor.
-// Disabled on touch devices.
+// Disabled on touch devices and pauses while Tubes Cursor is enabled.
 export default function CustomCursor() {
   const haloRef = useRef<HTMLDivElement>(null);
+  const { enabled: tubesEnabled } = useTubesCursor();
 
   useEffect(() => {
+    if (tubesEnabled) return;
     if (typeof window === "undefined") return;
     if (window.matchMedia("(hover: none)").matches) return;
 
@@ -68,7 +71,9 @@ export default function CustomCursor() {
       window.removeEventListener("mouseover", onOver);
       document.removeEventListener("mouseleave", onLeave);
     };
-  }, []);
+  }, [tubesEnabled]);
+
+  if (tubesEnabled) return null;
 
   return <div ref={haloRef} className="cursor-halo" aria-hidden />;
 }

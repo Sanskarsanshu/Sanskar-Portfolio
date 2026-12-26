@@ -1,0 +1,34 @@
+{
+  "introduction": {
+    "name": "Sanskar Singh",
+    "title": "Full Stack Developer | Web Applications & Systems",
+    "bio": "I build full-stack systems, AI-powered applications, and reliable web products from architecture to deployment.",
+    "resumeUrl": "/resume.pdf"
+  },
+  "metrics": {
+    "yearsExperience": "3+",
+    "projectsCompleted": "25+",
+    "openSourceContributions": "500+",
+    "uptime": "99.9%"
+  },
+  "contact": {
+    "email": "iamsanskar92@gmail.com",
+    "github": "https://github.com/Sanskarsanshu",
+    "linkedin": "https://linkedin.com/in/sanskar-singh",
+    "twitter": "https://twitter.com/sanskar",
+    "location": "India",
+    "status": "Open for Opportunities"
+  },
+  "skills": [
+    { "category": "Frontend", "items": ["Next.js", "React", "TypeScript", "Tailwind CSS", "Three.js", "GSAP"] },
+    { "category": "Backend", "items": ["Node.js", "Express", "Python", "FastAPI", "RESTful APIs", "GraphQL"] },
+    { "category": "Databases", "items": ["PostgreSQL", "MongoDB", "Redis", "Supabase", "Prisma"] },
+    { "category": "DevOps & Cloud", "items": ["Docker", "AWS", "Vercel", "Git/GitHub", "CI/CD", "Linux"] }
+  ],
+  "settings": {
+    "siteName": "Sanskar — Full Stack Developer",
+    "maintenanceMode": false,
+    "allowGuestContact": true,
+    "notifyOnLogin": true
+  }
+}

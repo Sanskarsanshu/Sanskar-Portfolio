@@ -19,6 +19,9 @@ import { useSeason } from "@/components/SeasonProvider";
 import { useLanguage } from "@/components/LanguageProvider";
 import * as THREE from "three";
 import { SKILLS_GRID, type SkillIcon } from "@/lib/skills";
+import OtherProjectsRibbon3D from "@/components/OtherProjectsRibbon3D";
+import { ribbonStore, ease, span } from "@/lib/ribbon-store";
+import { ORBIT_SPAN, RIB_A, RIB_B } from "@/lib/ribbon-engine";
 
 // Per-section keyboard "states" — same idea as Naresh's animated-background-
 // config.ts, but for our R3F keyboard. Values are tweened toward via lerp
@@ -106,6 +109,28 @@ const SECTION_STATES: Record<string, KeyboardState> = {
     posZ: 0,
     scale: 0.95,
   },
+  // Other Featured Projects — dead-center centerpiece while the 3D curved
+  // ribbon of project cards revolves around it at matching angular pace.
+  "other-projects": {
+    yaw: 0,
+    pitch: Math.PI * 0.22,
+    roll: 0,
+    posX: 0,
+    posY: 0,
+    posZ: 0,
+    scale: 0.96,
+  },
+  // Certificates & Achievements — tuck keyboard gracefully into upper-right
+  // depth so the Molten Ring Carousel has unobstructed stage presence.
+  certificates: {
+    yaw: Math.PI * 0.18,
+    pitch: Math.PI * 0.16,
+    roll: 0.04,
+    posX: 2.35,
+    posY: 0.95,
+    posZ: -2.4,
+    scale: 0.62,
+  },
   // Contact — mirrors the hero pose (same yaw/pitch/roll and scale) but
   // pushed to the right so the "¿Hablamos?" copy can sit on the left. The
   // Keyboard component also reuses the hero-style cinematic idle swing
@@ -150,39 +175,73 @@ function useActiveSection(): [
   const highlightsRef = useRef<Set<string>>(new Set());
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const visibility = new Map<Element, number>();
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          visibility.set(entry.target, entry.intersectionRatio);
-        }
-        let bestRatio = 0;
-        let bestEl: HTMLElement | null = null;
-        let bestSection = ref.current;
-        for (const [el, ratio] of visibility) {
-          if (ratio > bestRatio) {
-            bestRatio = ratio;
-            bestEl = el as HTMLElement;
-            bestSection = bestEl.dataset.kbSection ?? bestSection;
-          }
-        }
-        // Always refresh highlights from the most-visible element, even if
-        // the section id didn't change — lets page tweak highlights by
-        // updating just the data attribute.
-        const raw = bestEl?.dataset.kbHighlights ?? "";
-        highlightsRef.current = new Set(
-          raw.split(",").map((s) => s.trim()).filter(Boolean)
+
+    const evaluate = () => {
+      // Query live every time so HMR / dynamic section remounts never leave
+      // stale detached section references in the list.
+      const targets = Array.from(
+        document.querySelectorAll<HTMLElement>("[data-kb-section]")
+      );
+      if (targets.length === 0) return;
+
+      const vh = Math.max(1, window.innerHeight);
+      let bestScore = 0;
+      let bestEl: HTMLElement | null = null;
+      let bestSection = ref.current;
+      for (const el of targets) {
+        const rect = el.getBoundingClientRect();
+        const visiblePx = Math.max(
+          0,
+          Math.min(rect.bottom, vh) - Math.max(rect.top, 0)
         );
-        if (bestSection !== ref.current) {
-          ref.current = bestSection;
-          setSection(bestSection);
+        const coverage = visiblePx / vh;
+        // Let other-projects take center stage smoothly as soon as it claims
+        // the majority of the viewport right after passing Project 04.
+        const id = el.dataset.kbSection ?? "";
+        const score = id === "other-projects" && coverage > 0.38 ? coverage + 0.15 : coverage;
+        if (score > bestScore) {
+          bestScore = score;
+          bestEl = el;
+          bestSection = id || bestSection;
         }
-      },
-      { threshold: [0, 0.25, 0.5, 0.75, 1] }
-    );
-    const targets = document.querySelectorAll<HTMLElement>("[data-kb-section]");
-    targets.forEach((el) => observer.observe(el));
-    return () => observer.disconnect();
+      }
+      const raw = bestEl?.dataset.kbHighlights ?? "";
+      highlightsRef.current = new Set(
+        raw.split(",").map((s) => s.trim()).filter(Boolean)
+      );
+      if (bestSection !== ref.current) {
+        ref.current = bestSection;
+        setSection(bestSection);
+      }
+    };
+
+    const observer = new IntersectionObserver(evaluate, {
+      threshold: [0, 0.05, 0.1, 0.2, 0.35, 0.5, 0.75, 1],
+    });
+    const observeAll = () => {
+      observer.disconnect();
+      document
+        .querySelectorAll<HTMLElement>("[data-kb-section]")
+        .forEach((el) => observer.observe(el));
+    };
+    observeAll();
+
+    const mut = new MutationObserver(() => {
+      observeAll();
+      evaluate();
+    });
+    mut.observe(document.body, { childList: true, subtree: true });
+
+    window.addEventListener("scroll", evaluate, { passive: true });
+    window.addEventListener("resize", evaluate, { passive: true });
+    evaluate();
+
+    return () => {
+      observer.disconnect();
+      mut.disconnect();
+      window.removeEventListener("scroll", evaluate);
+      window.removeEventListener("resize", evaluate);
+    };
   }, []);
   return [section, ref, highlightsRef];
 }
@@ -624,6 +683,7 @@ function Keyboard({ mobile }: { mobile: boolean }) {
   // decays to zero — produces a flip between project sections.
   const spinRef = useRef(0);
   const prevSectionId = useRef<string>("hero");
+  const prevIsOtherRef = useRef(false);
 
   // When scrolling between two project sections, kick off a spin. Direction
   // alternates per target project so consecutive flips don't look identical.
@@ -659,19 +719,70 @@ function Keyboard({ mobile }: { mobile: boolean }) {
   useFrame((state, delta) => {
     if (!ref.current) return;
     const t = state.clock.elapsedTime;
-    const target = mobile
+    const isOther = !mobile && activeSectionRef.current === "other-projects";
+    const baseTarget = mobile
       ? MOBILE_STATE
       : SECTION_STATES[activeSectionRef.current] ?? SECTION_STATES.hero;
+
+    // While the 3D ribbon revolves around the keyboard, lock the keyboard's
+    // Y-rotation to the EXACT angular pace and clockwise orbital direction of
+    // the card ribbon (-pr * ORBIT_SPAN), then gently recede behind the
+    // settled 3×2 grid so the grid commands the foreground cleanly.
+    let targetYaw = baseTarget.yaw;
+    let targetPitch = baseTarget.pitch;
+    let targetRoll = baseTarget.roll;
+    const targetPosX = baseTarget.posX;
+    let targetPosY = baseTarget.posY;
+    let targetPosZ = baseTarget.posZ;
+    let targetScale = baseTarget.scale;
+
+    if (isOther) {
+      const rp = ribbonStore.p;
+      const pr = span(rp, RIB_A, RIB_B);
+      const gridPhase = ease(span(rp, RIB_B, 0.85));
+      // Exact clockwise orbit match: cards move from -Z -> +X -> +Z -> -X (-Y rotation)
+      targetYaw = baseTarget.yaw - pr * ORBIT_SPAN;
+      targetPitch = baseTarget.pitch + Math.sin(pr * Math.PI) * 0.08;
+      targetRoll = Math.sin(pr * Math.PI * 2) * 0.05 * (1 - gridPhase);
+      targetPosY -= gridPhase * 0.15;
+      targetPosZ -= gridPhase * 2.4;
+      targetScale *= 1 - gridPhase * 0.26;
+    }
+
     // Frame-rate-independent lerp: ~0.06 per 16ms tick = a satisfying ease.
     const k = 1 - Math.pow(0.001, delta);
     const c = current.current;
-    c.yaw = THREE.MathUtils.lerp(c.yaw, target.yaw, k);
-    c.pitch = THREE.MathUtils.lerp(c.pitch, target.pitch, k);
-    c.roll = THREE.MathUtils.lerp(c.roll, target.roll, k);
-    c.posX = THREE.MathUtils.lerp(c.posX, target.posX, k);
-    c.posY = THREE.MathUtils.lerp(c.posY, target.posY, k);
-    c.posZ = THREE.MathUtils.lerp(c.posZ, target.posZ, k);
-    c.scale = THREE.MathUtils.lerp(c.scale, target.scale, k);
+    const twoPi = Math.PI * 2;
+
+    // On the exact frame we enter `other-projects` (from Project 04 above OR
+    // from Contact below), shift c.yaw by an integer multiple of 2π so it
+    // starts within ±π of targetYaw with zero visual jump and zero wild unwind.
+    if (isOther && !prevIsOtherRef.current) {
+      const diff =
+        ((((targetYaw - c.yaw + Math.PI) % twoPi) + twoPi) % twoPi) - Math.PI;
+      c.yaw = targetYaw - diff;
+    }
+    prevIsOtherRef.current = isOther;
+
+    if (isOther) {
+      // High-responsiveness yaw tracking during the orbit so the keyboard
+      // rotates at the exact same pace as the cards (which already use
+      // Vante's smoothed `ribbonStore.p`).
+      const kOrbit = 1 - Math.pow(0.00001, delta);
+      c.yaw = THREE.MathUtils.lerp(c.yaw, targetYaw, kOrbit);
+    } else {
+      // Shortest-angle normalization when exiting the multi-turn orbit into
+      // Contact or back to Project 04 so the keyboard never unwinds wildly.
+      const diff =
+        ((((targetYaw - c.yaw + Math.PI) % twoPi) + twoPi) % twoPi) - Math.PI;
+      c.yaw += diff * k;
+    }
+    c.pitch = THREE.MathUtils.lerp(c.pitch, targetPitch, k);
+    c.roll = THREE.MathUtils.lerp(c.roll, targetRoll, k);
+    c.posX = THREE.MathUtils.lerp(c.posX, targetPosX, k);
+    c.posY = THREE.MathUtils.lerp(c.posY, targetPosY, k);
+    c.posZ = THREE.MathUtils.lerp(c.posZ, targetPosZ, k);
+    c.scale = THREE.MathUtils.lerp(c.scale, targetScale, k);
 
     // Decay the project-transition spin frame-rate independently so the
     // flip settles at roughly the same pace regardless of refresh rate.
@@ -688,7 +799,7 @@ function Keyboard({ mobile }: { mobile: boolean }) {
       mobile ||
       activeSectionRef.current === "hero" ||
       activeSectionRef.current === "contact";
-    const yawSwing = isShowcase ? 0.5 : 0.025;
+    const yawSwing = isOther ? 0 : isShowcase ? 0.5 : 0.025;
     const pitchSwing = isShowcase ? 0.07 : 0.0;
     const rollSwing = isShowcase ? 0.05 : 0.0;
     const period = isShowcase ? 9 : 20; // seconds per full cycle
@@ -908,6 +1019,7 @@ export default function FrozenKeyboard({
       />
 
       <Keyboard mobile={mobile} />
+      {!mobile && <OtherProjectsRibbon3D />}
 
     </Canvas>
   );

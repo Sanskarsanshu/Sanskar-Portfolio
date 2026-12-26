@@ -100,6 +100,18 @@ export default function SeasonProvider({ children }: { children: ReactNode }) {
       palette.keyboardBase = "#1A0502";
       palette.keyboardMetalness = 0.85;
       palette.keyboardRoughness = 0.35;
+    } else if (galleryImage.includes("hf_20260514_135830_bb6491d1")) {
+      palette.keyboardBase = "#141820";
+      palette.keyboardMetalness = 0.85;
+      palette.keyboardRoughness = 0.35;
+    } else if (galleryImage === "lithos-spotlight") {
+      palette.keyboardBase = "#261A14";
+      palette.keyboardMetalness = 0.85;
+      palette.keyboardRoughness = 0.35;
+    } else if (galleryImage === "axon-particles") {
+      palette.keyboardBase = "#12101A";
+      palette.keyboardMetalness = 0.88;
+      palette.keyboardRoughness = 0.32;
     } else if (galleryImage.includes("Back15") || galleryImage.includes("Back20")) {
       palette.keyboardBase = "#181A1D";
       palette.keyboardMetalness = 0.85;

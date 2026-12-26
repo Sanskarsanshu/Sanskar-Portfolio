@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Geist, Geist_Mono, Inter_Tight, IBM_Plex_Mono } from "next/font/google";
 import "./globals.css";
 import CustomCursor from "@/components/CustomCursor";
 import FrozenBackground from "@/components/FrozenBackground";
@@ -12,6 +12,7 @@ import SeasonProvider, {
 import LanguageProvider, {
   LANG_BOOT_SCRIPT,
 } from "@/components/LanguageProvider";
+import { TubesCursorProvider } from "@/components/TubesCursorProvider";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -20,6 +21,18 @@ const geistSans = Geist({
 
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
+  subsets: ["latin"],
+});
+
+const interTight = Inter_Tight({
+  variable: "--font-inter-tight",
+  weight: ["400", "500", "600"],
+  subsets: ["latin"],
+});
+
+const ibmPlexMono = IBM_Plex_Mono({
+  variable: "--font-ibm-plex-mono",
+  weight: ["400", "500"],
   subsets: ["latin"],
 });
 
@@ -56,7 +69,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${geistSans.variable} ${geistMono.variable} ${interTight.variable} ${ibmPlexMono.variable} h-full antialiased`}
       suppressHydrationWarning
     >
       <head>
@@ -71,12 +84,14 @@ export default function RootLayout({
       >
         <LanguageProvider>
           <SeasonProvider>
-            <FrozenBackground />
-            <SlideshowBackground />
-            <ScrollProgress />
-            {children}
-            <CustomCursor />
-            <MagneticTargets />
+            <TubesCursorProvider>
+              <FrozenBackground />
+              <SlideshowBackground />
+              <ScrollProgress />
+              {children}
+              <CustomCursor />
+              <MagneticTargets />
+            </TubesCursorProvider>
           </SeasonProvider>
         </LanguageProvider>
       </body>

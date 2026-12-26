@@ -68,16 +68,16 @@ export const COMMANDS: Record<string, Command> = {
   },
   "open": {
     name: "open",
-    description: "open project or file (e.g. open verisync, open github)",
+    description: "open project or file (e.g. open inquire-x, open github)",
     execute: (args) => {
-      if (args.length === 0) return { type: "system", message: "Usage: open <project_name|github|linkedin|email|resume>\nAvailable: corepay, verisync, feedme, career-os, resume, github, linkedin, email" };
+      if (args.length === 0) return { type: "system", message: "Usage: open <project_name|github|linkedin|email|resume>\nAvailable: corepay, inquire-x, nettrace, verisync, resume, github, linkedin, email" };
       
       const target = args[0].toLowerCase();
       
       if (target === "corepay") return { type: "action", action: "open_project", payload: "project1" };
-      if (target === "verisync") return { type: "action", action: "open_project", payload: "project2" };
-      if (target === "feedme") return { type: "action", action: "open_project", payload: "project3" };
-      if (target === "career-os") return { type: "action", action: "open_project", payload: "project4" };
+      if (target === "inquire-x" || target === "inquirex") return { type: "action", action: "open_project", payload: "project2" };
+      if (target === "nettrace" || target === "nettrace-3d") return { type: "action", action: "open_project", payload: "project3" };
+      if (target === "verisync") return { type: "action", action: "open_project", payload: "project4" };
       
       const cmd = COMMANDS[target];
       if (cmd && ["github", "linkedin", "resume", "email"].includes(target)) {
@@ -210,9 +210,9 @@ Vidyut Vega Hackathon
                "- WorldQuant BRAIN: Quantitative Research Consultant\n\n" +
                "PROJECTS\n" +
                "- CorePay (Fintech Payment Platform)\n" +
-               "- VeriSync (Production Attendance System)\n" +
-               "- FeedMe (Multi-Restaurant SaaS)\n" +
-               "- AI Career Outreach OS (Distributed SaaS)\n\n" +
+               "- Inquire-X (Bilingual AI Legal Assistance Platform)\n" +
+               "- NetTrace 3D (Network Routing & Protocol Simulator)\n" +
+               "- VeriSync (Production Attendance System)\n\n" +
                "Type 'resume' to open full PDF.";
       }
       return { type: "system", message: `cat: ${args[0] || ''}: No such file or directory` };
@@ -305,8 +305,8 @@ exit            return to portfolio`
 export const AUTOCOMPLETE_TERMS = [
   ...Object.keys(COMMANDS),
   "corepay",
+  "inquire-x",
+  "nettrace",
   "verisync",
-  "feedme",
-  "career-os",
   "resume.txt"
 ];

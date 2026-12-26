@@ -1,4 +1,5 @@
-import { jwtVerify, SignJWT } from "jose";
+import { SignJWT } from "jose/jwt/sign";
+import { jwtVerify } from "jose/jwt/verify";
 
 const secretKey = process.env.SESSION_SECRET || "fallback_default_secret_only_for_dev";
 const key = new TextEncoder().encode(secretKey);

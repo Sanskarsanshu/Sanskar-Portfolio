@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import FrozenKeyboard from "@/components/FrozenKeyboard";
 import SmoothScroll from "@/components/smooth-scroll";
@@ -8,6 +8,7 @@ import Reveal from "@/components/Reveal";
 import SectionNav from "@/components/SectionNav";
 import CopyEmail from "@/components/CopyEmail";
 import SeasonPicker from "@/components/SeasonPicker";
+import { TubesCursorToggle } from "@/components/TubesCursorProvider";
 import ProjectPage from "@/components/ProjectPage";
 import TerminalOverlay from "@/components/terminal/TerminalOverlay";
 import { useLanguage } from "@/components/LanguageProvider";
@@ -19,7 +20,11 @@ import { SITE_CONFIG } from "@/lib/config";
 import SystemStatusPill from "@/components/SystemStatusPill";
 import GitHubTelemetry from "@/components/GitHubTelemetry";
 import CommandPalette from "@/components/CommandPalette";
-import { Gallery6 } from "@/components/ui/gallery6";
+import OtherProjectsSection from "@/components/OtherProjectsSection";
+import {
+  VektorLabGallery,
+  CERTIFICATE_EXPERIMENTS,
+} from "@/components/ui/image-gallery";
 import dynamic from "next/dynamic";
 
 const GitHubContributionCalendar = dynamic(
@@ -55,6 +60,7 @@ export default function Home() {
   const isMobile = useIsMobile();
   const [activeProject, setActiveProject] = useState<ProjectDetail | null>(null);
   const [terminalOpen, setTerminalOpen] = useState(false);
+  const certTrackRef = useRef<HTMLElement>(null);
 
   return (
     <SmoothScroll>
@@ -63,7 +69,7 @@ export default function Home() {
             the canvas lives inside the hero instead (see below) so it scrolls
             away and the rest of the page is clean, fast 2D. */}
         {!isMobile && (
-          <div className="fixed inset-0 z-0">
+          <div className="fixed inset-0 z-10">
             <FrozenKeyboard />
           </div>
         )}
@@ -80,35 +86,35 @@ export default function Home() {
             <SystemStatusPill />
           </div>
           <div className="flex items-center gap-2 pointer-events-auto">
+            <TubesCursorToggle />
             <SeasonPicker />
-            <span className="hidden md:inline-flex gap-2 items-center">
-              <Link
-                href="/login"
-                data-cursor="hover"
-                className="frost-btn !py-1.5 !px-3 !text-xs flex items-center gap-1.5 group"
-              >
-                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="opacity-70 group-hover:opacity-100 transition-opacity"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
-                <span>Edit</span>
-              </Link>
-              <a
-                href="/journey"
-                data-cursor="hover"
-                className="frost-btn !py-1.5 !px-3 !text-xs flex items-center gap-1.5 group"
-              >
-                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="opacity-70 group-hover:opacity-100 transition-opacity"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>
-                <span>Journey</span>
-              </a>
-            </span>
+            <Link
+              href="/admin"
+              data-cursor="hover"
+              className="frost-btn !py-1.5 !px-2.5 sm:!px-3 !text-xs flex items-center gap-1.5 group"
+              title="Edit Portfolio (Admin Protected)"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="opacity-70 group-hover:opacity-100 transition-opacity"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+              <span className="hidden sm:inline">Edit</span>
+            </Link>
+            <a
+              href="/journey"
+              data-cursor="hover"
+              className="frost-btn !py-1.5 !px-2.5 sm:!px-3 !text-xs hidden md:flex items-center gap-1.5 group"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="opacity-70 group-hover:opacity-100 transition-opacity"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>
+              <span>Journey</span>
+            </a>
           </div>
         </header>
 
         <SectionNav />
 
-        <main className="relative z-10 pointer-events-none">
+        <main className="relative pointer-events-none">
           {/* Hero */}
           <section
             data-kb-section="hero"
-            className="min-h-screen flex flex-col justify-center p-6 sm:p-10 md:p-14"
+            className="relative z-20 min-h-screen flex flex-col justify-center p-6 sm:p-10 md:p-14"
           >
             {/* Mobile-only 3D centerpiece. Lives inside the hero (scrolls away
                 with it) and takes pointer events so keycaps are tappable. */}
@@ -224,7 +230,7 @@ export default function Home() {
               real, legible skills grid with the same taglines. */}
           <section
             data-kb-section="stack"
-            className="relative md:min-h-[200vh] p-6 sm:p-10 md:p-14"
+            className="relative z-20 md:min-h-[200vh] p-6 sm:p-10 md:p-14"
           >
             <div className="relative md:h-[150vh]">
               <div className="md:sticky md:top-28 text-center">
@@ -283,7 +289,7 @@ export default function Home() {
               same time — giving the "anchored then both disappear" feel. */}
           <section
             data-kb-section="experience"
-            className="relative p-6 sm:p-10 md:p-14 pb-24"
+            className="relative z-20 p-6 sm:p-10 md:p-14 pb-24"
           >
             <div className="sticky top-24 sm:top-28 text-center mb-12 sm:mb-16 z-0">
               <Reveal>
@@ -361,7 +367,7 @@ export default function Home() {
           {/* Achievements */}
           <section
             data-kb-section="achievements"
-            className="relative p-6 sm:p-10 md:p-14 pb-24"
+            className="relative z-20 p-6 sm:p-10 md:p-14 pb-24"
           >
             <div className="sticky top-24 sm:top-28 text-center mb-12 sm:mb-16 z-0">
               <Reveal>
@@ -407,7 +413,7 @@ export default function Home() {
               key={p.num}
               data-kb-section={p.section}
               data-kb-highlights={(p.highlights ?? []).join(",")}
-              className="relative py-16 md:py-24 flex items-center p-6 sm:p-10 md:p-14 overflow-hidden"
+              className="relative z-20 py-16 md:py-24 flex items-center p-6 sm:p-10 md:p-14 overflow-hidden"
             >
               <span
                 aria-hidden
@@ -548,26 +554,53 @@ export default function Home() {
             </section>
           ))}
 
-          {/* Other Featured Projects (Gallery6) */}
+          {/* Other Featured Projects — 3D Video/Project Ribbon revolving around the keyboard */}
+          <OtherProjectsSection
+            items={OTHER_PROJECTS}
+            onSelect={(proj) => setActiveProject(proj)}
+            githubUrl={GITHUB_URL}
+            isMobile={isMobile}
+            disabled={activeProject !== null || terminalOpen}
+          />
+
+          {/* Certificates & Achievements — Sticky scroll-driven Image Gallery.
+              Pins the viewport while scrolling through all 11 certificates (01 → 11),
+              then releases cleanly into the Contact section below. */}
           <section
-            data-kb-section="other-projects"
-            className="relative py-20 flex flex-col items-center justify-center overflow-hidden w-full pointer-events-auto"
+            ref={certTrackRef}
+            data-kb-section="certificates"
+            className="relative z-20 mt-24 md:mt-28"
+            style={{ height: isMobile ? "560vh" : "740vh" }}
           >
-            <Reveal delay={150} className="w-full">
-              <Gallery6 
-                heading="Other FEATURED projects" 
-                demoUrl="#" 
-                items={OTHER_PROJECTS}
-                onSelect={(proj) => setActiveProject(proj)}
-              />
-            </Reveal>
+            <div className="sticky top-0 h-screen h-[100svh] flex flex-col justify-between overflow-hidden">
+              <div className="px-6 sm:px-10 md:px-14 pt-16 sm:pt-20 pb-2 shrink-0 pointer-events-none">
+                <Reveal>
+                  <p className="font-mono text-xs sm:text-sm text-ice-400 mb-2">
+                    certificates &amp; achievements
+                  </p>
+                </Reveal>
+                <Reveal delay={80}>
+                  <h2 className="text-3xl sm:text-5xl md:text-6xl font-semibold tracking-tight text-ice-50 leading-[1.02]">
+                    Certificates &amp; Achievements.
+                  </h2>
+                </Reveal>
+              </div>
+
+              <div className="relative flex-1 min-h-0 w-full pointer-events-auto">
+                <VektorLabGallery
+                  embedded
+                  scrollTrackRef={certTrackRef}
+                  experiments={CERTIFICATE_EXPERIMENTS}
+                />
+              </div>
+            </div>
           </section>
 
           {/* Contact — copy pinned to the left so the (large, hero-posed)
               keyboard on the right has room to bob its random keys. */}
           <section
             data-kb-section="contact"
-            className="relative pt-24 pb-36 sm:pb-44 md:pt-28 md:pb-52 min-h-screen flex flex-col justify-center p-6 sm:p-10 md:p-14"
+            className="relative z-20 pt-24 pb-36 sm:pb-44 md:pt-28 md:pb-52 min-h-screen flex flex-col justify-center p-6 sm:p-10 md:p-14"
           >
             <div className="max-w-xl relative">
               <Reveal>

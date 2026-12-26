@@ -20,6 +20,8 @@ export default function SectionNav() {
     { id: "project2", label: `${t("nav.project")} 02` },
     { id: "project3", label: `${t("nav.project")} 03` },
     { id: "project4", label: `${t("nav.project")} 04` },
+    { id: "other-projects", label: "Featured" },
+    { id: "certificates", label: "Certificates" },
     { id: "contact", label: t("nav.contact") },
   ];
 
@@ -32,26 +34,67 @@ export default function SectionNav() {
       "project2",
       "project3",
       "project4",
+      "other-projects",
+      "certificates",
       "contact",
     ];
-    const els = ids.map((id) =>
-      document.querySelector<HTMLElement>(`[data-kb-section="${id}"]`)
-    );
-    const obs = new IntersectionObserver(
-      (entries) => {
-        let best: { id: string; ratio: number } | null = null;
-        for (const entry of entries) {
-          const id = (entry.target as HTMLElement).dataset.kbSection;
-          if (!id) continue;
-          const ratio = entry.intersectionRatio;
-          if (!best || ratio > best.ratio) best = { id, ratio };
+    const evaluate = () => {
+      const els = ids
+        .map((id) =>
+          document.querySelector<HTMLElement>(`[data-kb-section="${id}"]`)
+        )
+        .filter((el): el is HTMLElement => el !== null);
+
+      const vh = Math.max(1, window.innerHeight);
+      let best: { id: string; score: number } | null = null;
+      for (const el of els) {
+        const id = el.dataset.kbSection;
+        if (!id) continue;
+        const rect = el.getBoundingClientRect();
+        const visiblePx = Math.max(
+          0,
+          Math.min(rect.bottom, vh) - Math.max(rect.top, 0)
+        );
+        const coverage = visiblePx / vh;
+        const score =
+          id === "other-projects" && coverage > 0.38
+            ? coverage + 0.15
+            : coverage;
+        if (!best || score > best.score) {
+          best = { id, score };
         }
-        if (best && best.ratio > 0) setActive(best.id);
-      },
-      { threshold: [0.25, 0.5, 0.75] }
-    );
-    for (const el of els) if (el) obs.observe(el);
-    return () => obs.disconnect();
+      }
+      if (best && best.score > 0) setActive(best.id);
+    };
+
+    const obs = new IntersectionObserver(evaluate, {
+      threshold: [0, 0.05, 0.1, 0.25, 0.5, 0.75, 1],
+    });
+    const observeAll = () => {
+      obs.disconnect();
+      for (const id of ids) {
+        const el = document.querySelector<HTMLElement>(`[data-kb-section="${id}"]`);
+        if (el) obs.observe(el);
+      }
+    };
+    observeAll();
+
+    const mut = new MutationObserver(() => {
+      observeAll();
+      evaluate();
+    });
+    mut.observe(document.body, { childList: true, subtree: true });
+
+    window.addEventListener("scroll", evaluate, { passive: true });
+    window.addEventListener("resize", evaluate, { passive: true });
+    evaluate();
+
+    return () => {
+      obs.disconnect();
+      mut.disconnect();
+      window.removeEventListener("scroll", evaluate);
+      window.removeEventListener("resize", evaluate);
+    };
   }, []);
 
   const goTo = (id: string) => {

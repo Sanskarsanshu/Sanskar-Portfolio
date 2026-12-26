@@ -1,12 +1,16 @@
 "use client";
 
 import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
-import { createPortal } from "react-dom";
-import { ActivityCalendar } from "react-activity-calendar";
 import { motion, AnimatePresence } from "framer-motion";
 import { useSeason } from "@/components/SeasonProvider";
 import type { SeasonId } from "@/lib/seasons";
-import type { GitHubContributionsPayload, ContributionDay } from "@/app/api/github-contributions/route";
+import type { GitHubContributionsPayload } from "@/app/api/github-contributions/route";
+import ContributionSkyline, {
+  SkylineCubeIcon,
+  SkylineGridIcon,
+  type Skyline3DStyle,
+  type SkylineView,
+} from "@/components/ui/contribution-skyline";
 
 const AVAILABLE_YEARS = [2026, 2025, 2024, 2023] as const;
 type YearOption = (typeof AVAILABLE_YEARS)[number];
@@ -20,29 +24,11 @@ const SEASON_CALENDAR_THEMES: Record<SeasonId, string[]> = {
   gallery: ["#0f131a", "#3b0764", "#6b21a8", "#a855f7", "#c084fc"],
 };
 
-interface TooltipState {
-  activity: ContributionDay;
-  rect: DOMRect;
-}
-
-// Format date into human-readable e.g. "September 8, 2026"
-function formatContributionDate(dateStr: string): string {
-  try {
-    const [year, month, day] = dateStr.split("-").map(Number);
-    const date = new Date(year, month - 1, day);
-    return date.toLocaleDateString("en-US", {
-      month: "long",
-      day: "numeric",
-      year: "numeric",
-    });
-  } catch {
-    return dateStr;
-  }
-}
-
 export default function GitHubContributionCalendar() {
   const { palette } = useSeason();
   const [selectedYear, setSelectedYear] = useState<YearOption>(2026);
+  const [view, setView] = useState<SkylineView>("3d");
+  const [threeDStyle, setThreeDStyle] = useState<Skyline3DStyle>("skyline");
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [focusedIndex, setFocusedIndex] = useState<number>(-1);
 
@@ -55,30 +41,24 @@ export default function GitHubContributionCalendar() {
 
   // In-memory client cache: year -> payload
   const cacheRef = useRef<Record<number, GitHubContributionsPayload>>({});
-
-  // Tooltip portal state
-  const [tooltip, setTooltip] = useState<TooltipState | null>(null);
-  const [mounted, setMounted] = useState(false);
+  const hasDataRef = useRef(false);
 
   const dropdownRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   // Fetch contribution data for a specific year
   const loadYearData = useCallback(async (year: YearOption, bypassCache = false) => {
     // Check client in-memory cache first
     if (!bypassCache && cacheRef.current[year]) {
       setData(cacheRef.current[year]);
+      hasDataRef.current = true;
       setError(null);
       setIsSwitching(false);
       setLoading(false);
       return;
     }
 
-    if (data) {
+    if (hasDataRef.current) {
       setIsSwitching(true);
     } else {
       setLoading(true);
@@ -97,6 +77,7 @@ export default function GitHubContributionCalendar() {
       // Store in client cache
       cacheRef.current[year] = payload;
       setData(payload);
+      hasDataRef.current = true;
       setLastSuccessfulDate(payload.lastUpdated);
       setError(null);
     } catch (err) {
@@ -107,9 +88,9 @@ export default function GitHubContributionCalendar() {
       setLoading(false);
       setIsSwitching(false);
     }
-  }, [data]);
+  }, []);
 
-  // Initial load
+  // Initial load & year change
   useEffect(() => {
     loadYearData(selectedYear);
   }, [selectedYear, loadYearData]);
@@ -164,32 +145,48 @@ export default function GitHubContributionCalendar() {
     }
   };
 
-  // Color theme for current season
-  const currentTheme = useMemo(() => {
+  // Seasonal shades for empty cell + 4 active levels
+  const { emptyColor, activePalette } = useMemo(() => {
     const shades = SEASON_CALENDAR_THEMES[palette.id] || SEASON_CALENDAR_THEMES.winter;
     return {
-      light: shades,
-      dark: shades,
+      emptyColor: shades[0],
+      activePalette: {
+        light: shades.slice(1),
+        dark: shades.slice(1),
+      },
     };
   }, [palette.id]);
+
+  // Map API contribution entries into ContributionSkyline format
+  const skylineData = useMemo(() => {
+    if (!data?.contributions) return undefined;
+    return data.contributions.map((d) => ({ date: d.date, count: d.count }));
+  }, [data]);
 
   // Dynamic button label
   const buttonLabel = selectedYear === 2026 ? "Past 12 Months" : `${selectedYear}`;
 
-  // Dynamic total count text
-  const totalSummaryText = useMemo(() => {
-    if (!data) return "";
-    const count = data.totalContributions;
-    if (selectedYear === 2026) {
-      return `${count} contributions in 2026`;
-    }
-    return `${count} contributions in ${selectedYear}`;
-  }, [data, selectedYear]);
+  const threeDOptions: { id: Skyline3DStyle; label: string; dot: string }[] = useMemo(
+    () => [
+      { id: "skyline", label: "Skyline", dot: activePalette.dark[3] },
+      { id: "beach", label: "Beach", dot: "#dcc59c" },
+      { id: "zoo", label: "Zoo", dot: "#7d9360" },
+    ],
+    [activePalette]
+  );
 
   return (
-    <div className="relative flex flex-col justify-center items-center w-full">
-      {/* Calendar Header */}
-      <div className="flex items-center justify-between w-full mb-6 relative z-20">
+    <div
+      className="relative flex flex-col justify-center items-center w-full"
+      style={{
+        ["--color-background" as string]: "var(--ink-0)",
+        ["--color-foreground" as string]: "var(--ice-50)",
+        ["--color-border" as string]: "var(--ink-3)",
+        ["--color-muted-foreground" as string]: "var(--ice-400)",
+      }}
+    >
+      {/* Calendar Header — exact portfolio design with integrated 2D/3D switch */}
+      <div className="flex flex-wrap items-center justify-between gap-3 w-full mb-5 relative z-20">
         <div className="flex items-center gap-2.5">
           <h3 className="text-xl sm:text-2xl font-bold text-ice-50">Contribution Calendar</h3>
           {isSwitching && (
@@ -202,88 +199,178 @@ export default function GitHubContributionCalendar() {
           )}
         </div>
 
-        {/* Year Selector Dropdown */}
-        <div className="relative" ref={dropdownRef}>
-          <button
-            ref={buttonRef}
-            type="button"
-            onClick={() => setDropdownOpen((prev) => !prev)}
-            onKeyDown={handleButtonKeyDown}
-            aria-haspopup="listbox"
-            aria-expanded={dropdownOpen}
-            aria-label={`Select contribution year. Currently viewing ${buttonLabel}`}
-            className="px-3 py-1.5 rounded-lg bg-ink-0/60 hover:bg-ink-2/60 border border-ink-3/80 hover:border-ice-400/50 text-xs font-mono text-ice-300 hover:text-ice-100 transition-all flex items-center gap-2 focus:outline-none focus:ring-1 focus:ring-ice-400/50 shadow-sm cursor-pointer"
-          >
-            <span>{buttonLabel}</span>
-            <svg
-              className={`w-3.5 h-3.5 text-ice-400 transition-transform duration-200 ${
-                dropdownOpen ? "rotate-180" : ""
-              }`}
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <polyline points="6 9 12 15 18 9" />
-            </svg>
-          </button>
-
-          {/* Dropdown Menu */}
-          <AnimatePresence>
-            {dropdownOpen && (
+        <div className="flex flex-wrap items-center gap-2">
+          {/* 3D Style Selector (Skyline / Beach / Zoo) — nested cleanly inside the 3D mode */}
+          <AnimatePresence initial={false}>
+            {view === "3d" && (
               <motion.div
-                initial={{ opacity: 0, scale: 0.95, y: -4 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.95, y: -4 }}
-                transition={{ duration: 0.15, ease: "easeOut" }}
-                role="listbox"
-                aria-label="Contribution years"
-                onKeyDown={handleMenuKeyDown}
-                className="absolute right-0 top-full mt-2 w-40 rounded-xl bg-ink-0/95 backdrop-blur-xl border border-ink-3/90 shadow-2xl p-1.5 z-50 focus:outline-none"
-                tabIndex={-1}
+                initial={{ opacity: 0, scale: 0.94, x: 6 }}
+                animate={{ opacity: 1, scale: 1, x: 0 }}
+                exit={{ opacity: 0, scale: 0.94, x: 6 }}
+                transition={{ duration: 0.2, ease: "easeOut" }}
+                role="group"
+                aria-label="3D visualization style"
+                data-tubes-ignore
+                className="inline-flex items-center gap-0.5 rounded-lg bg-ink-0/60 border border-ink-3/80 p-0.5 shadow-sm"
               >
-                {AVAILABLE_YEARS.map((year, idx) => {
-                  const isSelected = selectedYear === year;
-                  const isFocused = focusedIndex === idx;
+                {threeDOptions.map((opt) => {
+                  const active = threeDStyle === opt.id;
                   return (
                     <button
-                      key={year}
+                      key={opt.id}
                       type="button"
-                      role="option"
-                      aria-selected={isSelected}
-                      onClick={() => {
-                        setSelectedYear(year);
-                        setDropdownOpen(false);
-                        buttonRef.current?.focus();
-                      }}
-                      onMouseEnter={() => setFocusedIndex(idx)}
-                      className={`w-full text-left px-3 py-2 rounded-lg text-xs font-mono flex items-center justify-between transition-colors cursor-pointer ${
-                        isSelected
-                          ? "bg-ink-2/80 text-ice-50 font-medium"
-                          : isFocused
-                          ? "bg-ink-2/40 text-ice-200"
-                          : "text-ice-300 hover:text-ice-100 hover:bg-ink-2/30"
+                      data-cursor="hover"
+                      data-tubes-ignore
+                      aria-pressed={active}
+                      onClick={() => setThreeDStyle(opt.id)}
+                      className={`relative px-2.5 py-1 rounded-md text-[11px] font-mono flex items-center gap-1.5 transition-colors cursor-pointer ${
+                        active
+                          ? "text-ice-50"
+                          : "text-ice-400 hover:text-ice-100"
                       }`}
                     >
-                      <span>{year}</span>
-                      {isSelected && (
-                        <svg className="w-3.5 h-3.5 text-ice-400 animate-in fade-in zoom-in-75 duration-150" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                          <polyline points="20 6 9 17 4 12" />
-                        </svg>
+                      {active && (
+                        <motion.span
+                          layoutId="contribution-3d-style-pill"
+                          transition={{ type: "spring", stiffness: 420, damping: 32 }}
+                          className="absolute inset-0 rounded-md bg-ink-2/95 border border-ink-3/80 shadow-sm"
+                        />
                       )}
+                      <span
+                        className="relative z-10 w-2 h-2 rounded-full shrink-0 ring-1 ring-white/15"
+                        style={{ backgroundColor: opt.dot }}
+                      />
+                      <span className="relative z-10">{opt.label}</span>
                     </button>
                   );
                 })}
               </motion.div>
             )}
           </AnimatePresence>
+
+          {/* 2D Flat Heatmap / 3D View Segmented Toggle */}
+          <div
+            role="group"
+            aria-label="Contribution chart view"
+            data-tubes-ignore
+            className="relative inline-flex rounded-lg bg-ink-0/60 border border-ink-3/80 p-0.5 shadow-sm"
+          >
+            <span
+              aria-hidden="true"
+              className="absolute top-0.5 bottom-0.5 left-0.5 w-8 rounded-md bg-ice-50 transition-transform duration-500 motion-reduce:transition-none"
+              style={{
+                transform: view === "3d" ? "translateX(100%)" : "translateX(0%)",
+                transitionTimingFunction: "cubic-bezier(0.65, 0, 0.35, 1)",
+              }}
+            />
+            {(
+              [
+                { id: "2d", label: "Flat heat map", icon: <SkylineGridIcon /> },
+                { id: "3d", label: "3D view", icon: <SkylineCubeIcon /> },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                data-cursor="hover"
+                data-tubes-ignore
+                aria-pressed={view === opt.id}
+                aria-label={opt.label}
+                title={opt.label}
+                onClick={() => setView(opt.id)}
+                className="relative z-10 grid h-7 w-8 cursor-pointer place-items-center rounded-md border-0 bg-transparent p-0 transition-colors duration-500 motion-reduce:transition-none"
+                style={{
+                  color: view === opt.id ? "var(--ink-0)" : "var(--ice-400)",
+                }}
+              >
+                {opt.icon}
+              </button>
+            ))}
+          </div>
+
+          {/* Year Selector Dropdown */}
+          <div className="relative" ref={dropdownRef}>
+            <button
+              ref={buttonRef}
+              type="button"
+              onClick={() => setDropdownOpen((prev) => !prev)}
+              onKeyDown={handleButtonKeyDown}
+              aria-haspopup="listbox"
+              aria-expanded={dropdownOpen}
+              aria-label={`Select contribution year. Currently viewing ${buttonLabel}`}
+              className="px-3 py-1.5 rounded-lg bg-ink-0/60 hover:bg-ink-2/60 border border-ink-3/80 hover:border-ice-400/50 text-xs font-mono text-ice-300 hover:text-ice-100 transition-all flex items-center gap-2 focus:outline-none focus:ring-1 focus:ring-ice-400/50 shadow-sm cursor-pointer"
+            >
+              <span>{buttonLabel}</span>
+              <svg
+                className={`w-3.5 h-3.5 text-ice-400 transition-transform duration-200 ${
+                  dropdownOpen ? "rotate-180" : ""
+                }`}
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <polyline points="6 9 12 15 18 9" />
+              </svg>
+            </button>
+
+            {/* Dropdown Menu */}
+            <AnimatePresence>
+              {dropdownOpen && (
+                <motion.div
+                  initial={{ opacity: 0, scale: 0.95, y: -4 }}
+                  animate={{ opacity: 1, scale: 1, y: 0 }}
+                  exit={{ opacity: 0, scale: 0.95, y: -4 }}
+                  transition={{ duration: 0.15, ease: "easeOut" }}
+                  role="listbox"
+                  aria-label="Contribution years"
+                  onKeyDown={handleMenuKeyDown}
+                  className="absolute right-0 top-full mt-2 w-40 rounded-xl bg-ink-0/95 backdrop-blur-xl border border-ink-3/90 shadow-2xl p-1.5 z-50 focus:outline-none"
+                  tabIndex={-1}
+                >
+                  {AVAILABLE_YEARS.map((year, idx) => {
+                    const isSelected = selectedYear === year;
+                    const isFocused = focusedIndex === idx;
+                    return (
+                      <button
+                        key={year}
+                        type="button"
+                        role="option"
+                        aria-selected={isSelected}
+                        onClick={() => {
+                          setSelectedYear(year);
+                          setDropdownOpen(false);
+                          buttonRef.current?.focus();
+                        }}
+                        onMouseEnter={() => setFocusedIndex(idx)}
+                        className={`w-full text-left px-3 py-2 rounded-lg text-xs font-mono flex items-center justify-between transition-colors cursor-pointer ${
+                          isSelected
+                            ? "bg-ink-2/80 text-ice-50 font-medium"
+                            : isFocused
+                            ? "bg-ink-2/40 text-ice-200"
+                            : "text-ice-300 hover:text-ice-100 hover:bg-ink-2/30"
+                        }`}
+                      >
+                        <span>{year}</span>
+                        {isSelected && (
+                          <svg className="w-3.5 h-3.5 text-ice-400 animate-in fade-in zoom-in-75 duration-150" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                            <polyline points="20 6 9 17 4 12" />
+                          </svg>
+                        )}
+                      </button>
+                    );
+                  })}
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
         </div>
       </div>
 
       {/* Calendar Body or Error/Loading State */}
-      <div className="w-full relative min-h-[140px] flex flex-col items-center justify-center">
+      <div className="w-full relative min-h-[160px] flex flex-col items-center justify-center">
         {error && !data ? (
           <div className="flex flex-col items-center justify-center p-6 text-center rounded-xl bg-ink-0/60 border border-ink-3 my-4 max-w-md w-full">
             <svg className="w-8 h-8 text-rose-400 mb-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -317,138 +404,30 @@ export default function GitHubContributionCalendar() {
           </div>
         ) : (
           <div
-            className={`w-full overflow-x-auto flex justify-center custom-scrollbar pb-2 transition-opacity duration-200 ${
+            className={`w-full transition-opacity duration-200 ${
               isSwitching ? "opacity-60 pointer-events-none" : "opacity-100"
             }`}
           >
-            {data && (
-              <ActivityCalendar
-                data={data.contributions}
-                colorScheme="dark"
-                blockSize={12}
-                blockMargin={4}
-                fontSize={12}
-                theme={currentTheme}
-                labels={{
-                  totalCount: totalSummaryText,
-                }}
-                renderBlock={(block, activity) => {
-                  const dateFormatted = formatContributionDate(activity.date);
-                  const accessibleLabel = `${dateFormatted}: ${
-                    activity.count === 0
-                      ? "No contributions"
-                      : `${activity.count} contribution${activity.count === 1 ? "" : "s"}`
-                  }`;
-
-                  return React.cloneElement(block, {
-                    tabIndex: 0,
-                    role: "button",
-                    "aria-label": accessibleLabel,
-                    className: "outline-none cursor-pointer focus:stroke-ice-300 focus:stroke-2 transition-all",
-                    onMouseEnter: (e: React.MouseEvent<SVGRectElement>) => {
-                      const rect = e.currentTarget.getBoundingClientRect();
-                      setTooltip({
-                        activity: activity as ContributionDay,
-                        rect,
-                      });
-                    },
-                    onMouseLeave: () => {
-                      setTooltip(null);
-                    },
-                    onFocus: (e: React.FocusEvent<SVGRectElement>) => {
-                      const rect = e.currentTarget.getBoundingClientRect();
-                      setTooltip({
-                        activity: activity as ContributionDay,
-                        rect,
-                      });
-                    },
-                    onBlur: () => {
-                      setTooltip(null);
-                    },
-                    onTouchStart: (e: React.TouchEvent<SVGRectElement>) => {
-                      const rect = e.currentTarget.getBoundingClientRect();
-                      setTooltip({
-                        activity: activity as ContributionDay,
-                        rect,
-                      });
-                    },
-                  });
-                }}
+            {data && skylineData && (
+              <ContributionSkyline
+                embedded
+                data={skylineData}
+                endDate={data.lastDate}
+                view={view}
+                style3d={threeDStyle}
+                onViewChange={setView}
+                palette={activePalette}
+                emptyColor={emptyColor}
+                title={null}
+                showToggle={false}
+                showStats
+                showLegend
+                orbit
               />
             )}
           </div>
         )}
       </div>
-
-      {/* Floating Tooltip Portal */}
-      {mounted && tooltip && typeof document !== "undefined" && (
-        <TooltipPortal tooltip={tooltip} />
-      )}
     </div>
-  );
-}
-
-// Dedicated floating tooltip rendered via Portal into document.body to prevent clipping
-function TooltipPortal({ tooltip }: { tooltip: TooltipState }) {
-  const { activity, rect } = tooltip;
-  const tooltipWidth = 160;
-  const tooltipHeight = 52;
-  const margin = 8;
-  const viewportPadding = 12;
-
-  // Center horizontally over the square
-  const squareCenterX = rect.left + rect.width / 2;
-  let left = squareCenterX - tooltipWidth / 2;
-
-  // Clamp within viewport
-  const minLeft = viewportPadding;
-  const maxLeft = (typeof window !== "undefined" ? window.innerWidth : 1000) - tooltipWidth - viewportPadding;
-  left = Math.max(minLeft, Math.min(maxLeft, left));
-
-  // Determine vertical placement: flip to bottom if too close to top
-  const fitsAbove = rect.top - tooltipHeight - margin > 0;
-  const top = fitsAbove ? rect.top - tooltipHeight - margin : rect.bottom + margin;
-
-  // Arrow alignment offset relative to tooltip box
-  const arrowLeft = Math.max(12, Math.min(tooltipWidth - 12, squareCenterX - left));
-
-  const formattedDate = formatContributionDate(activity.date);
-
-  return createPortal(
-    <div
-      style={{
-        position: "fixed",
-        top: `${top}px`,
-        left: `${left}px`,
-        width: `${tooltipWidth}px`,
-        zIndex: 99999,
-        pointerEvents: "none",
-      }}
-      className="transition-opacity duration-150 animate-in fade-in zoom-in-95"
-    >
-      <div className="relative px-3 py-2 rounded-lg bg-ink-0/95 backdrop-blur-xl border border-ink-3 shadow-2xl text-center">
-        {/* Pointer Arrow */}
-        <div
-          style={{
-            left: `${arrowLeft}px`,
-            [fitsAbove ? "bottom" : "top"]: "-5px",
-          }}
-          className={`absolute -translate-x-1/2 w-2.5 h-2.5 bg-ink-0 border-ink-3 rotate-45 ${
-            fitsAbove ? "border-r border-b" : "border-l border-t"
-          }`}
-        />
-
-        {/* Tooltip Content */}
-        <div className="text-xs font-mono font-semibold text-ice-50 leading-tight">
-          {activity.count === 0
-            ? "No contributions"
-            : `${activity.count} contribution${activity.count === 1 ? "" : "s"}`}
-        </div>
-        <div className="text-[11px] font-mono text-ice-400/90 mt-0.5 leading-tight">
-          {formattedDate}
-        </div>
-      </div>
-    </div>,
-    document.body
   );
 }

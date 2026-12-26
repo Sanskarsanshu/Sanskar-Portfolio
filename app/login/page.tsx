@@ -1,476 +1,1207 @@
 "use client";
 
-import { useEffect, useRef, useActionState } from "react";
+import { useEffect, useRef, useState, Suspense } from "react";
 import Link from "next/link";
-import Head from "next/head";
-import { useRouter } from "next/navigation";
-import { login } from "@/app/actions/auth";
+import { useRouter, useSearchParams } from "next/navigation";
 
-export default function ShowcasePage() {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const revealImgRef = useRef<HTMLDivElement>(null);
+type AuthMode = "login" | "forgot_email" | "forgot_otp" | "forgot_new_password";
+
+function LoginFormInner() {
+  const containerRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
-  const [state, formAction, pending] = useActionState(login, null);
+  const searchParams = useSearchParams();
+  const fromPath = searchParams.get("from") || "/admin";
 
+  // Mode & Form state
+  const [mode, setMode] = useState<AuthMode>("login");
+  const [email, setEmail] = useState("iamsanskar92@gmail.com");
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+
+  // Forgot password state
+  const [resetEmail, setResetEmail] = useState("iamsanskar92@gmail.com");
+  const [otpCode, setOtpCode] = useState("");
+  const [resetToken, setResetToken] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showNewPassword, setShowNewPassword] = useState(false);
+
+  // Status & feedback
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [cooldown, setCooldown] = useState(0);
+
+  // Spotlight position
+  const [mousePos, setMousePos] = useState<{ x: number; y: number }>({ x: 500, y: 350 });
+
+  // Cooldown countdown
   useEffect(() => {
-    if (state?.success) {
-      router.push("/admin");
-    }
-  }, [state?.success, router]);
+    if (cooldown <= 0) return;
+    const timer = setInterval(() => {
+      setCooldown((prev) => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [cooldown]);
 
-  const text = "Access the studio mainframe to edit the journey.";
-  const words = text.split(" ");
-
+  // Ultra-smooth GPU-accelerated mouse spotlight
   useEffect(() => {
-    const canvas = canvasRef.current;
-    const imgLayer = revealImgRef.current;
-    if (!canvas || !imgLayer) return;
-
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-
-    const SPOTLIGHT_R = 260;
-    
-    const resizeCanvas = () => {
-      canvas.width = window.innerWidth;
-      canvas.height = window.innerHeight;
-    };
-    resizeCanvas();
-    window.addEventListener("resize", resizeCanvas);
-
-    const mouse = { x: -999, y: -999 };
-    const smooth = { x: -999, y: -999 };
+    let rafId: number;
+    let targetX = window.innerWidth / 2;
+    let targetY = window.innerHeight / 2;
+    let currentX = targetX;
+    let currentY = targetY;
 
     const handleMouseMove = (e: MouseEvent) => {
-      mouse.x = e.clientX;
-      mouse.y = e.clientY;
+      targetX = e.clientX;
+      targetY = e.clientY;
     };
-    window.addEventListener("mousemove", handleMouseMove);
 
-    let rafId: number;
-    const loop = () => {
-      smooth.x += (mouse.x - smooth.x) * 0.1;
-      smooth.y += (mouse.y - smooth.y) * 0.1;
+    const updateLoop = () => {
+      // Lerp smoothing
+      currentX += (targetX - currentX) * 0.12;
+      currentY += (targetY - currentY) * 0.12;
 
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      if (containerRef.current) {
+        containerRef.current.style.setProperty("--mx", `${currentX}px`);
+        containerRef.current.style.setProperty("--my", `${currentY}px`);
+      }
 
-      const grad = ctx.createRadialGradient(
-        smooth.x, smooth.y, 0, 
-        smooth.x, smooth.y, SPOTLIGHT_R
-      );
-      grad.addColorStop(0, "rgba(255,255,255,1)");
-      grad.addColorStop(0.4, "rgba(255,255,255,1)");
-      grad.addColorStop(0.6, "rgba(255,255,255,0.75)");
-      grad.addColorStop(0.75, "rgba(255,255,255,0.4)");
-      grad.addColorStop(0.88, "rgba(255,255,255,0.12)");
-      grad.addColorStop(1, "rgba(255,255,255,0)");
-
-      ctx.beginPath();
-      ctx.arc(smooth.x, smooth.y, SPOTLIGHT_R, 0, Math.PI * 2);
-      ctx.fillStyle = grad;
-      ctx.fill();
-
-      const dataUrl = canvas.toDataURL();
-      imgLayer.style.webkitMaskImage = `url(${dataUrl})`;
-      imgLayer.style.maskImage = `url(${dataUrl})`;
-      imgLayer.style.webkitMaskSize = "100% 100%";
-      imgLayer.style.maskSize = "100% 100%";
-
-      rafId = requestAnimationFrame(loop);
+      rafId = requestAnimationFrame(updateLoop);
     };
-    rafId = requestAnimationFrame(loop);
+
+    window.addEventListener("mousemove", handleMouseMove, { passive: true });
+    rafId = requestAnimationFrame(updateLoop);
 
     return () => {
-      window.removeEventListener("resize", resizeCanvas);
       window.removeEventListener("mousemove", handleMouseMove);
       cancelAnimationFrame(rafId);
     };
   }, []);
 
+  // Dynamic headline based on active mode
+  const getHeadline = () => {
+    switch (mode) {
+      case "forgot_email":
+        return "Verify your administrator email to recover access.";
+      case "forgot_otp":
+        return "Enter the 6-digit security code sent to your inbox.";
+      case "forgot_new_password":
+        return "Set your new secure password to access mainframe.";
+      default:
+        return "Access the studio mainframe to edit the journey.";
+    }
+  };
+
+  const words = getHeadline().split(" ");
+
+  // 1. Fast Login Handler
+  const handleLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!email || !password) {
+      setError("Please fill in both email and password.");
+      return;
+    }
+
+    setLoading(true);
+    setError(null);
+    setSuccessMsg(null);
+
+    try {
+      const res = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password }),
+      });
+      const data = await res.json();
+
+      if (!res.ok || !data.success) {
+        setError(data.error || "Authentication failed. Please verify your credentials.");
+        setLoading(false);
+        return;
+      }
+
+      setSuccessMsg("Access Granted. Launching mainframe...");
+      
+      // Navigate to destination
+      setTimeout(() => {
+        router.push(fromPath || "/admin");
+        router.refresh();
+      }, 500);
+    } catch {
+      setError("Connection error. Please check your network and retry.");
+      setLoading(false);
+    }
+  };
+
+  // 2. Request OTP Handler
+  const handleRequestOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!resetEmail) {
+      setError("Please enter your administrator email.");
+      return;
+    }
+
+    setLoading(true);
+    setError(null);
+    setSuccessMsg(null);
+
+    try {
+      const res = await fetch("/api/auth/forgot-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: resetEmail }),
+      });
+      const data = await res.json();
+
+      if (!res.ok || !data.success) {
+        setError(data.error || "Failed to dispatch verification code.");
+        setLoading(false);
+        return;
+      }
+
+      setSuccessMsg(data.message || `Verification code sent to ${resetEmail}!`);
+      setMode("forgot_otp");
+      setCooldown(30);
+      setLoading(false);
+    } catch {
+      setError("Failed to request verification code. Please check your network.");
+      setLoading(false);
+    }
+  };
+
+  // 3. Verify OTP Handler
+  const handleVerifyOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!otpCode || otpCode.length < 6) {
+      setError("Please enter the complete 6-digit code.");
+      return;
+    }
+
+    setLoading(true);
+    setError(null);
+    setSuccessMsg(null);
+
+    try {
+      const res = await fetch("/api/auth/verify-otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: resetEmail, otp: otpCode }),
+      });
+      const data = await res.json();
+
+      if (!res.ok || !data.success) {
+        setError(data.error || "Invalid or expired verification code.");
+        setLoading(false);
+        return;
+      }
+
+      setResetToken(data.resetToken);
+      setSuccessMsg(data.message || "Code verified! Please create your new password.");
+      setMode("forgot_new_password");
+      setLoading(false);
+    } catch {
+      setError("Verification failed. Please try again.");
+      setLoading(false);
+    }
+  };
+
+  // 4. Reset Password Handler
+  const handleResetPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newPassword || newPassword.length < 6) {
+      setError("Password must be at least 6 characters long.");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setError("Passwords do not match.");
+      return;
+    }
+
+    setLoading(true);
+    setError(null);
+    setSuccessMsg(null);
+
+    try {
+      const res = await fetch("/api/auth/reset-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: resetEmail,
+          resetToken,
+          newPassword,
+          confirmPassword,
+        }),
+      });
+      const data = await res.json();
+
+      if (!res.ok || !data.success) {
+        setError(data.error || "Password update failed. Please try again.");
+        setLoading(false);
+        return;
+      }
+
+      setSuccessMsg("Password successfully reset! Authenticating into mainframe...");
+      setTimeout(() => {
+        router.push(fromPath || "/admin");
+        router.refresh();
+      }, 500);
+    } catch {
+      setError("Network error while updating password.");
+      setLoading(false);
+    }
+  };
+
   return (
-    <>
-      <Head>
-        <title>Creative Studio Showcase</title>
-      </Head>
+    <div className="showcase-wrapper" ref={containerRef}>
+      {/* SPLASH ANIMATION */}
+      <div className="splash" id="splash">
+        <div className="splash-row splash-row-top">
+          <div className="splash-box"></div>
+          <div className="splash-box"></div>
+          <div className="splash-box"></div>
+          <div className="splash-box"></div>
+          <div className="splash-box"></div>
+        </div>
+        <div className="splash-row splash-row-bottom">
+          <div className="splash-box"></div>
+          <div className="splash-box"></div>
+          <div className="splash-box"></div>
+          <div className="splash-box"></div>
+          <div className="splash-box"></div>
+        </div>
+      </div>
 
-      <div className="showcase-wrapper">
-        {/* SPLASH */}
-        <div className="splash" id="splash">
-          <div className="splash-row splash-row-top">
-            <div className="splash-box"></div>
-            <div className="splash-box"></div>
-            <div className="splash-box"></div>
-            <div className="splash-box"></div>
-            <div className="splash-box"></div>
-          </div>
-          <div className="splash-row splash-row-bottom">
-            <div className="splash-box"></div>
-            <div className="splash-box"></div>
-            <div className="splash-box"></div>
-            <div className="splash-box"></div>
-            <div className="splash-box"></div>
-          </div>
+      {/* TOP HEADER: LOGO & BACK TO SITE */}
+      <header className="showcase-header pointer-events-auto">
+        <Link href="/" className="logo-link" aria-label="Home">
+          <img
+            src="https://framerusercontent.com/images/VMcS7YYTM5PXfXvlHc9u3hSCMM.svg"
+            alt="Logo"
+            className="w-8 h-8"
+          />
+          <span className="logo-tag">STUDIO MAINFRAME</span>
+        </Link>
+
+        <Link href="/" className="return-btn">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <line x1="19" y1="12" x2="5" y2="12"></line>
+            <polyline points="12 19 5 12 12 5"></polyline>
+          </svg>
+          <span>Return to Live Site</span>
+        </Link>
+      </header>
+
+      {/* HERO SECTION */}
+      <main className="hero pointer-events-auto">
+        {/* Giant Watermark Text behind image */}
+        <div className="hero-big-text creator-text-animate">
+          <h2>SANSKAR</h2>
         </div>
 
-        {/* LOGO */}
-        <div className="logo-wrapper pointer-events-auto">
-          <div className="inner">
-            <Link href="/" aria-label="Home">
-              <img src="https://framerusercontent.com/images/VMcS7YYTM5PXfXvlHc9u3hSCMM.svg" alt="Logo" />
-            </Link>
-          </div>
-        </div>
+        {/* Base Ambient Background Image */}
+        <div
+          className="hero-base-img hero-image-animate"
+          style={{
+            backgroundImage:
+              "url('https://soft-zoom-63098134.figma.site/_assets/v11/5c9f982199fde1d9b85a20e5396f0fa7bacaf9a3.png?w=2560')",
+          }}
+        />
 
+        {/* Dynamic GPU Spotlight Reveal Layer */}
+        <div
+          className="hero-reveal-img"
+          style={{
+            backgroundImage:
+              "url('https://soft-zoom-63098134.figma.site/_assets/v11/6be2165e31648955b4e071f4cf2a50bc572b9bfd.png?w=1536')",
+          }}
+        />
 
-        {/* HERO */}
-        <main className="hero pointer-events-auto">
-          {/* Big text behind image */}
-          <div className="hero-big-text creator-text-animate">
-            <h2>SANSKAR</h2>
-          </div>
+        {/* Authentication Interactive Content */}
+        <div className="hero-content">
+          <div className="hero-content-inner">
+            <h1 className="hero-headline" id="headline" key={mode}>
+              {words.map((word, i) => (
+                <span
+                  key={`${mode}-${i}`}
+                  className="word-reveal"
+                  style={{ animationDelay: `${0.05 + i * 0.03}s` }}
+                >
+                  {word}
+                </span>
+              ))}
+            </h1>
 
-          {/* Base image */}
-          <div 
-            className="hero-base-img hero-image-animate"
-            style={{ backgroundImage: "url('https://soft-zoom-63098134.figma.site/_assets/v11/5c9f982199fde1d9b85a20e5396f0fa7bacaf9a3.png?w=2560')" }}
-          ></div>
+            {/* Error / Success Feedback Pills */}
+            {error && (
+              <div className="auth-alert error-alert" role="alert">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="shrink-0">
+                  <circle cx="12" cy="12" r="10" />
+                  <line x1="12" y1="8" x2="12" y2="12" />
+                  <line x1="12" y1="16" x2="12.01" y2="16" />
+                </svg>
+                <span>{error}</span>
+              </div>
+            )}
 
-          {/* Reveal layer */}
-          <canvas id="reveal-canvas" ref={canvasRef}></canvas>
-          <div 
-            className="hero-reveal-img" 
-            id="reveal-img"
-            ref={revealImgRef}
-            style={{ backgroundImage: "url('https://soft-zoom-63098134.figma.site/_assets/v11/6be2165e31648955b4e071f4cf2a50bc572b9bfd.png?w=1536')" }}
-          ></div>
+            {successMsg && (
+              <div className="auth-alert success-alert" role="status">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="shrink-0">
+                  <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
+                  <polyline points="22 4 12 14.01 9 11.01" />
+                </svg>
+                <span>{successMsg}</span>
+              </div>
+            )}
 
-          {/* Content */}
-          <div className="hero-content">
-            <div className="hero-content-inner">
-              <h1 className="hero-headline" id="headline">
-                {words.map((word, i) => (
-                  <span 
-                    key={i} 
-                    className="word-reveal" 
-                    style={{ animationDelay: `${1 + i * 0.05}s` }}
+            {/* ===================== 1. LOGIN FORM ===================== */}
+            {mode === "login" && (
+              <form onSubmit={handleLogin} className="login-form cta-animate">
+                <div className="input-group">
+                  <input
+                    type="email"
+                    id="email"
+                    name="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder=" "
+                    required
+                    className="login-input"
+                    autoComplete="username"
+                  />
+                  <label htmlFor="email" className="login-label">
+                    Email Address
+                  </label>
+                </div>
+
+                <div className="input-group">
+                  <input
+                    type={showPassword ? "text" : "password"}
+                    id="password"
+                    name="password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder=" "
+                    required
+                    className="login-input"
+                    autoComplete="current-password"
+                  />
+                  <label htmlFor="password" className="login-label">
+                    Password
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    className="password-toggle-btn"
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                    tabIndex={-1}
                   >
-                    {word}
+                    {showPassword ? (
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
+                        <line x1="1" y1="1" x2="23" y2="23" />
+                      </svg>
+                    ) : (
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                        <circle cx="12" cy="12" r="3" />
+                      </svg>
+                    )}
+                  </button>
+                </div>
+
+                <div className="login-meta-row">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setError(null);
+                      setSuccessMsg(null);
+                      setResetEmail(email || "iamsanskar92@gmail.com");
+                      setMode("forgot_email");
+                    }}
+                    className="forgot-link-btn"
+                  >
+                    Forgot password?
+                  </button>
+                </div>
+
+                <button
+                  type="submit"
+                  className="cta-btn"
+                  style={{ marginTop: "4px" }}
+                  disabled={loading}
+                >
+                  <span className="cta-btn-bg" />
+                  <span className="cta-btn-text">
+                    {loading ? "Authenticating..." : "Authenticate"}
                   </span>
-                ))}
-              </h1>
-              <form action={formAction} className="login-form cta-animate">
-                {state?.error && (
-                  <div style={{ color: "#ff6b6b", fontSize: "0.875rem", marginBottom: "1rem", textAlign: "center" }}>
-                    {state.error}
-                  </div>
-                )}
-                
-                <div className="input-group">
-                  <input type="email" id="email" name="email" placeholder=" " required className="login-input" autoComplete="off" />
-                  <label htmlFor="email" className="login-label">Email Address</label>
-                </div>
-                
-                <div className="input-group">
-                  <input type="password" id="password" name="password" placeholder=" " required className="login-input" autoComplete="new-password" />
-                  <label htmlFor="password" className="login-label">Password</label>
-                </div>
-                
-                <button type="submit" className="cta-btn" style={{ marginTop: "16px" }} disabled={pending}>
-                  <span className="cta-btn-bg"></span>
-                  <span className="cta-btn-text">{pending ? "Authenticating..." : "Authenticate"}</span>
                   <span className="cta-btn-circle">
-                    {pending ? (
-                      <div className="spinner"></div>
+                    {loading ? (
+                      <div className="spinner" />
                     ) : (
                       <svg width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg">
-                        <path d="M5 13L13 5M13 5H6M13 5V12" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+                        <path d="M5 13L13 5M13 5H6M13 5V12" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
                       </svg>
                     )}
                   </span>
                 </button>
               </form>
-            </div>
+            )}
+
+            {/* ===================== 2. FORGOT PASSWORD ===================== */}
+            {mode === "forgot_email" && (
+              <form onSubmit={handleRequestOtp} className="login-form cta-animate">
+                <div className="input-group">
+                  <input
+                    type="email"
+                    id="resetEmail"
+                    name="resetEmail"
+                    value={resetEmail}
+                    onChange={(e) => setResetEmail(e.target.value)}
+                    placeholder=" "
+                    required
+                    className="login-input"
+                    autoComplete="email"
+                  />
+                  <label htmlFor="resetEmail" className="login-label">
+                    Registered Admin Email
+                  </label>
+                </div>
+
+                <button
+                  type="submit"
+                  className="cta-btn"
+                  style={{ marginTop: "4px" }}
+                  disabled={loading}
+                >
+                  <span className="cta-btn-bg" />
+                  <span className="cta-btn-text">
+                    {loading ? "Dispatching OTP..." : "Send Security Code"}
+                  </span>
+                  <span className="cta-btn-circle">
+                    {loading ? (
+                      <div className="spinner" />
+                    ) : (
+                      <svg width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M5 13L13 5M13 5H6M13 5V12" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                      </svg>
+                    )}
+                  </span>
+                </button>
+
+                <div className="back-link-row">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setError(null);
+                      setSuccessMsg(null);
+                      setMode("login");
+                    }}
+                    className="back-btn-text"
+                  >
+                    ← Back to Login
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {/* ===================== 3. VERIFY OTP ===================== */}
+            {mode === "forgot_otp" && (
+              <form onSubmit={handleVerifyOtp} className="login-form cta-animate">
+                <div className="input-group">
+                  <input
+                    type="text"
+                    id="otpCode"
+                    name="otpCode"
+                    value={otpCode}
+                    onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                    placeholder=" "
+                    required
+                    maxLength={6}
+                    className="login-input otp-input"
+                    autoComplete="one-time-code"
+                  />
+                  <label htmlFor="otpCode" className="login-label">
+                    6-Digit Verification Code
+                  </label>
+                </div>
+
+                <div className="login-meta-row">
+                  <span className="text-xs text-[#555]">Sent to {resetEmail}</span>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      if (cooldown <= 0) handleRequestOtp(e);
+                    }}
+                    disabled={cooldown > 0 || loading}
+                    className={`forgot-link-btn ${cooldown > 0 ? "opacity-50 cursor-not-allowed" : ""}`}
+                  >
+                    {cooldown > 0 ? `Resend in ${cooldown}s` : "Resend OTP"}
+                  </button>
+                </div>
+
+                <button
+                  type="submit"
+                  className="cta-btn"
+                  style={{ marginTop: "4px" }}
+                  disabled={loading || otpCode.length < 6}
+                >
+                  <span className="cta-btn-bg" />
+                  <span className="cta-btn-text">
+                    {loading ? "Verifying..." : "Verify Code"}
+                  </span>
+                  <span className="cta-btn-circle">
+                    {loading ? (
+                      <div className="spinner" />
+                    ) : (
+                      <svg width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M5 13L13 5M13 5H6M13 5V12" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                      </svg>
+                    )}
+                  </span>
+                </button>
+
+                <div className="back-link-row">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setError(null);
+                      setSuccessMsg(null);
+                      setMode("forgot_email");
+                    }}
+                    className="back-btn-text"
+                  >
+                    ← Change Email
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {/* ===================== 4. RESET PASSWORD ===================== */}
+            {mode === "forgot_new_password" && (
+              <form onSubmit={handleResetPassword} className="login-form cta-animate">
+                <div className="input-group">
+                  <input
+                    type={showNewPassword ? "text" : "password"}
+                    id="newPassword"
+                    name="newPassword"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder=" "
+                    required
+                    className="login-input"
+                    autoComplete="new-password"
+                  />
+                  <label htmlFor="newPassword" className="login-label">
+                    New Secure Password
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setShowNewPassword(!showNewPassword)}
+                    className="password-toggle-btn"
+                    aria-label={showNewPassword ? "Hide password" : "Show password"}
+                    tabIndex={-1}
+                  >
+                    {showNewPassword ? (
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
+                        <line x1="1" y1="1" x2="23" y2="23" />
+                      </svg>
+                    ) : (
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                        <circle cx="12" cy="12" r="3" />
+                      </svg>
+                    )}
+                  </button>
+                </div>
+
+                <div className="input-group">
+                  <input
+                    type={showNewPassword ? "text" : "password"}
+                    id="confirmPassword"
+                    name="confirmPassword"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder=" "
+                    required
+                    className="login-input"
+                    autoComplete="new-password"
+                  />
+                  <label htmlFor="confirmPassword" className="login-label">
+                    Confirm New Password
+                  </label>
+                </div>
+
+                <button
+                  type="submit"
+                  className="cta-btn"
+                  style={{ marginTop: "4px" }}
+                  disabled={loading}
+                >
+                  <span className="cta-btn-bg" />
+                  <span className="cta-btn-text">
+                    {loading ? "Updating..." : "Update & Enter Mainframe"}
+                  </span>
+                  <span className="cta-btn-circle">
+                    {loading ? (
+                      <div className="spinner" />
+                    ) : (
+                      <svg width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M5 13L13 5M13 5H6M13 5V12" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                      </svg>
+                    )}
+                  </span>
+                </button>
+
+                <div className="back-link-row">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setError(null);
+                      setSuccessMsg(null);
+                      setMode("login");
+                    }}
+                    className="back-btn-text"
+                  >
+                    ← Back to Login
+                  </button>
+                </div>
+              </form>
+            )}
           </div>
-        </main>
+        </div>
+      </main>
 
-        <style jsx global>{`
-          @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
-          
-          .showcase-wrapper {
-            font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-            background: #E4E4E4;
-            color: #F4F1E8;
-            overflow-x: hidden;
-            scroll-behavior: smooth;
-            position: absolute;
-            inset: 0;
-            width: 100%;
-            height: 100vh;
-          }
-          
-          .showcase-wrapper *, .showcase-wrapper *::before, .showcase-wrapper *::after { 
-            box-sizing: border-box; 
-            margin: 0; 
-            padding: 0; 
-          }
+      <style jsx global>{`
+        .showcase-wrapper {
+          --mx: 50vw;
+          --my: 50vh;
+          position: fixed;
+          inset: 0;
+          width: 100vw;
+          height: 100vh;
+          background: #e4e4e4;
+          color: #111111;
+          overflow: hidden;
+          z-index: 100;
+        }
 
-          /* ===== SPLASH ===== */
-          .splash {
-            position: fixed; inset: 0;
-            width: 100vw; height: 100vh;
-            z-index: 9999;
-            pointer-events: none;
-            overflow: hidden;
-            animation: splashHide 0.3s ease forwards;
-            animation-delay: 1.35s;
-          }
-          .splash-row { display: flex; width: 100%; height: 50%; }
-          .splash-box { width: 20%; height: 100%; background: #75C5DE; }
-          .splash-row-top .splash-box { animation: splashTop 1s cubic-bezier(0.96,-0.02,0.38,1.01) forwards; }
-          .splash-row-bottom .splash-box { animation: splashBottom 1s cubic-bezier(0.96,-0.02,0.38,1.01) forwards; }
-          .splash-box:nth-child(1) { animation-delay: 0s; }
-          .splash-box:nth-child(2) { animation-delay: 0.05s; }
-          .splash-box:nth-child(3) { animation-delay: 0.1s; }
-          .splash-box:nth-child(4) { animation-delay: 0.15s; }
-          .splash-box:nth-child(5) { animation-delay: 0.2s; }
+        .showcase-header {
+          position: fixed;
+          top: 0;
+          left: 0;
+          right: 0;
+          height: 80px;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          padding: 0 28px;
+          z-index: 50;
+        }
 
-          @keyframes splashTop { from { transform: translateY(0%); } to { transform: translateY(-100%); } }
-          @keyframes splashBottom { from { transform: translateY(0%); } to { transform: translateY(100%); } }
-          @keyframes splashHide { to { opacity: 0; visibility: hidden; } }
+        .logo-link {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+          text-decoration: none;
+        }
 
-          /* ===== HERO IMAGE ENTRANCE ===== */
-          @keyframes heroImageIn {
-            from { opacity: 0; transform: scale(1.5) rotate(3deg); }
-            to { opacity: 1; transform: scale(1) rotate(0deg); }
-          }
-          .hero-image-animate {
-            animation: heroImageIn 1.2s cubic-bezier(0.25,0.46,0.45,0.94) forwards;
-            animation-delay: 1s;
-            opacity: 0;
-          }
+        .logo-tag {
+          font-size: 11px;
+          font-weight: 700;
+          letter-spacing: 0.18em;
+          color: #111111;
+          opacity: 0.8;
+          text-transform: uppercase;
+        }
 
-          /* ===== WORD REVEAL ===== */
-          @keyframes wordReveal {
-            from { opacity: 0; transform: translateY(10px); filter: blur(10px); }
-            to { opacity: 1; transform: translateY(0); filter: blur(0); }
-          }
-          .word-reveal {
-            opacity: 0;
-            display: inline-block;
-            margin-right: 0.3em;
-            animation: wordReveal 0.4s ease forwards;
-          }
+        .return-btn {
+          display: inline-flex;
+          align-items: center;
+          gap: 8px;
+          font-size: 13px;
+          font-weight: 500;
+          color: #111111;
+          background: rgba(255, 255, 255, 0.45);
+          backdrop-filter: blur(12px);
+          -webkit-backdrop-filter: blur(12px);
+          border: 1px solid rgba(17, 17, 17, 0.12);
+          border-radius: 9999px;
+          padding: 8px 16px;
+          text-decoration: none;
+          transition: all 0.25s ease;
+        }
+        .return-btn:hover {
+          background: rgba(255, 255, 255, 0.8);
+          border-color: rgba(17, 17, 17, 0.25);
+          transform: translateX(-3px);
+        }
 
-          /* ===== CTA ENTRANCE ===== */
-          @keyframes slideUpScale {
-            from { opacity: 0; transform: translateY(60px) scale(0.4); }
-            to { opacity: 1; transform: translateY(0) scale(1); }
-          }
-          .cta-animate {
-            opacity: 0;
-            animation: slideUpScale 0.8s cubic-bezier(0.25,0.46,0.45,0.94) forwards;
-            animation-delay: 1s;
-          }
+        /* ===== SPLASH ===== */
+        .splash {
+          position: fixed;
+          inset: 0;
+          width: 100vw;
+          height: 100vh;
+          z-index: 9999;
+          pointer-events: none;
+          overflow: hidden;
+          animation: splashHide 0.3s ease forwards;
+          animation-delay: 1.1s;
+        }
+        .splash-row {
+          display: flex;
+          width: 100%;
+          height: 50%;
+        }
+        .splash-box {
+          width: 20%;
+          height: 100%;
+          background: #75c5de;
+        }
+        .splash-row-top .splash-box {
+          animation: splashTop 0.85s cubic-bezier(0.96, -0.02, 0.38, 1.01) forwards;
+        }
+        .splash-row-bottom .splash-box {
+          animation: splashBottom 0.85s cubic-bezier(0.96, -0.02, 0.38, 1.01) forwards;
+        }
+        .splash-box:nth-child(1) { animation-delay: 0s; }
+        .splash-box:nth-child(2) { animation-delay: 0.04s; }
+        .splash-box:nth-child(3) { animation-delay: 0.08s; }
+        .splash-box:nth-child(4) { animation-delay: 0.12s; }
+        .splash-box:nth-child(5) { animation-delay: 0.16s; }
 
-          /* ===== SPINNER ===== */
-          .spinner {
-            width: 18px;
-            height: 18px;
-            border: 2px solid rgba(255, 255, 255, 0.3);
-            border-radius: 50%;
-            border-top-color: white;
-            animation: spin 1s ease-in-out infinite;
-          }
-          @keyframes spin {
-            to { transform: rotate(360deg); }
-          }
+        @keyframes splashTop {
+          from { transform: translateY(0%); }
+          to { transform: translateY(-100%); }
+        }
+        @keyframes splashBottom {
+          from { transform: translateY(0%); }
+          to { transform: translateY(100%); }
+        }
+        @keyframes splashHide {
+          to { opacity: 0; visibility: hidden; }
+        }
 
-          /* ===== LOGIN FORM ===== */
-          .login-form {
-            display: flex;
-            flex-direction: column;
-            gap: 20px;
-            width: 100%;
-            max-width: 360px;
-            margin-top: 10px;
-          }
-          
-          .input-group {
-            position: relative;
-            width: 100%;
-          }
+        /* ===== HERO ===== */
+        .hero {
+          position: relative;
+          width: 100%;
+          height: 100vh;
+          overflow: hidden;
+          background: #e4e4e4;
+        }
 
-          .login-input {
-            width: 100%;
-            background: rgba(255, 255, 255, 0.2);
-            border: 1px solid rgba(17, 17, 17, 0.1);
-            border-radius: 14px;
-            padding: 24px 16px 8px 16px;
-            font-size: 16px;
-            color: #111111;
-            outline: none;
-            transition: all 0.4s cubic-bezier(0.25, 0.46, 0.45, 0.94);
-            font-family: inherit;
-            backdrop-filter: blur(12px);
-            -webkit-backdrop-filter: blur(12px);
-            box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1), 0 4px 12px rgba(0, 0, 0, 0.02);
-          }
-          
-          .login-input:hover {
-            background: rgba(255, 255, 255, 0.4);
-            border-color: rgba(17, 17, 17, 0.2);
-            box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2), 0 6px 16px rgba(0, 0, 0, 0.04);
-          }
-
-          .login-input:focus {
-            background: rgba(255, 255, 255, 0.7);
-            border-color: rgba(17, 17, 17, 0.4);
-            box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.4), 0 8px 24px rgba(0, 0, 0, 0.06);
-          }
-          
-          .login-label {
-            position: absolute;
-            left: 16px;
-            top: 17px;
-            font-size: 16px;
-            color: rgba(17, 17, 17, 0.5);
-            pointer-events: none;
-            transition: all 0.4s cubic-bezier(0.25, 0.46, 0.45, 0.94);
-            font-family: inherit;
-          }
-          
-          .login-input:focus ~ .login-label,
-          .login-input:not(:placeholder-shown) ~ .login-label {
-            top: 8px;
-            font-size: 11px;
-            font-weight: 600;
-            color: #111111;
-            letter-spacing: 0.05em;
-            text-transform: uppercase;
-          }
-
-          /* ===== CTA BUTTON ===== */
-          .cta-btn { position: relative; overflow: hidden; display: flex; align-items: center; border: none; background: none; cursor: pointer; border-radius: 9999px; padding: 8px; gap: 12px; }
-          .cta-btn-bg {
-            position: absolute; top: 5px; bottom: 5px; left: 8px;
-            width: calc(100% - 8px - 8px - 48px - 12px);
-            border-radius: 9999px; background: white; z-index: 0;
-            transition: width 0.4s cubic-bezier(0.25,0.46,0.45,0.94);
-          }
-          @media (min-width: 768px) { .cta-btn-bg { width: calc(100% - 8px - 8px - 54px - 12px); } }
-          .cta-btn:hover .cta-btn-bg { width: calc(100% - 16px); }
-          .cta-btn-text { position: relative; z-index: 1; color: #111111; font-weight: 500; font-size: 16px; padding: 12px 32px; white-space: nowrap; }
-          @media (min-width: 768px) { .cta-btn-text { font-size: 18px; padding: 16px 40px; } }
-          .cta-btn-circle {
-            position: relative; z-index: 1; display: flex; align-items: center; justify-content: center;
-            width: 48px; height: 48px; border-radius: 50%; background: #75C5DE; flex-shrink: 0;
-            transition: transform 0.4s cubic-bezier(0.25,0.46,0.45,0.94);
-          }
-          @media (min-width: 768px) { .cta-btn-circle { width: 54px; height: 54px; } }
-          .cta-btn:hover .cta-btn-circle { transform: translateX(-7px); }
-
-          /* ===== MENU CTA (smaller) ===== */
-          .menu-cta-btn { position: relative; overflow: hidden; display: flex; align-items: center; border: none; background: none; cursor: pointer; border-radius: 9999px; padding: 6px; gap: 8px; }
-          .menu-cta-bg {
-            position: absolute; top: 5px; bottom: 5px; left: 8px;
-            width: calc(100% - 8px - 8px - 38px - 8px);
-            border-radius: 9999px; background: white; z-index: 0;
-            transition: width 0.4s cubic-bezier(0.25,0.46,0.45,0.94);
-          }
-          .menu-cta-btn:hover .menu-cta-bg { width: calc(100% - 12px); }
-          .menu-cta-text { position: relative; z-index: 1; color: #111111; font-weight: 500; font-size: 14px; padding: 8px 40px; white-space: nowrap; }
-          .menu-cta-circle {
-            position: relative; z-index: 1; display: flex; align-items: center; justify-content: center;
-            width: 38px; height: 38px; border-radius: 50%; background: #75C5DE; flex-shrink: 0;
-            transition: transform 0.3s ease;
-          }
-          .menu-cta-btn:hover .menu-cta-circle { transform: translateX(-4px); }
-
-          /* ===== CREATOR TEXT ===== */
-          @keyframes creatorSlideUp { from { transform: translateY(330px); } to { transform: translateY(0); } }
-          .creator-text-animate {
-            transform: translateY(330px);
-            animation: creatorSlideUp 1s cubic-bezier(0.16,1,0.3,1) forwards;
-            animation-delay: 1.5s;
-          }
-
-          /* ===== NAVIGATION ===== */
-          .logo-wrapper {
-            position: fixed; top: 30px; left: 0; width: 50%; z-index: 10;
-            display: flex; justify-content: flex-start; align-items: center; mix-blend-mode: difference;
-          }
-          @media (min-width: 768px) { .logo-wrapper { top: 40px; } }
-          .logo-wrapper .inner { padding-left: 20px; }
-          @media (min-width: 768px) { .logo-wrapper .inner { padding-left: 40px; } }
-          .logo-wrapper img { width: 32px; height: 32px; }
-
-          /* ===== HERO ===== */
-          .hero {
-            position: relative; width: 100%; overflow: hidden;
-            background: #E4E4E4; min-height: 100vh;
-          }
-          @media (min-width: 768px) { .hero { height: 100vh; min-height: 800px; } }
-
+        .hero-big-text {
+          position: absolute;
+          bottom: -30px;
+          left: 0;
+          right: 0;
+          z-index: 2;
+          pointer-events: none;
+          width: 100%;
+          text-align: center;
+        }
+        @media (min-width: 768px) {
           .hero-big-text {
-            position: absolute; bottom: -30px; left: 0; right: 0; z-index: 2;
-            pointer-events: none; width: 100%; text-align: center;
+            bottom: -40px;
           }
-          @media (min-width: 768px) { .hero-big-text { bottom: -40px; } }
-          .hero-big-text h2 {
-            font-weight: 500; color: #F4F1E8; line-height: 80%;
-            letter-spacing: -0.04em; white-space: nowrap;
-            font-size: clamp(60px, 14vw, 350px);
-          }
+        }
+        .hero-big-text h2 {
+          font-weight: 500;
+          color: #f4f1e8;
+          line-height: 80%;
+          letter-spacing: -0.04em;
+          white-space: nowrap;
+          font-size: clamp(60px, 14vw, 350px);
+          user-select: none;
+        }
 
+        .hero-base-img {
+          position: absolute;
+          inset: 0;
+          background-size: cover;
+          background-repeat: no-repeat;
+          background-position: 60% center;
+          z-index: 5;
+        }
+        @media (min-width: 768px) {
           .hero-base-img {
-            position: absolute; top: 30vh; left: 0; right: 0; bottom: 0;
-            background-size: cover; background-repeat: no-repeat;
-            background-position: 60% center; z-index: 5;
+            background-position: center;
           }
-          @media (min-width: 768px) { .hero-base-img { top: 0; background-position: center; } }
+        }
 
+        /* GPU accelerated spotlight reveal without heavy canvas loop */
+        .hero-reveal-img {
+          position: absolute;
+          inset: 0;
+          background-size: cover;
+          background-repeat: no-repeat;
+          background-position: 60% center;
+          z-index: 7;
+          pointer-events: none;
+          -webkit-mask-image: radial-gradient(
+            circle 260px at var(--mx, 50%) var(--my, 50%),
+            rgba(0, 0, 0, 1) 0%,
+            rgba(0, 0, 0, 0.75) 45%,
+            rgba(0, 0, 0, 0.2) 75%,
+            transparent 100%
+          );
+          mask-image: radial-gradient(
+            circle 260px at var(--mx, 50%) var(--my, 50%),
+            rgba(0, 0, 0, 1) 0%,
+            rgba(0, 0, 0, 0.75) 45%,
+            rgba(0, 0, 0, 0.2) 75%,
+            transparent 100%
+          );
+          -webkit-mask-repeat: no-repeat;
+          mask-repeat: no-repeat;
+        }
+        @media (min-width: 768px) {
           .hero-reveal-img {
-            position: absolute; top: 30vh; left: 0; right: 0; bottom: 0;
-            background-size: cover; background-repeat: no-repeat;
-            background-position: 60% center; z-index: 7; pointer-events: none;
+            background-position: center;
           }
-          @media (min-width: 768px) { .hero-reveal-img { top: 0; background-position: center; } }
+        }
 
+        .hero-content {
+          position: relative;
+          z-index: 10;
+          display: flex;
+          flex-direction: column;
+          justify-content: center;
+          width: 100%;
+          max-width: 1600px;
+          height: 100%;
+          margin: 0 auto;
+          padding: 100px 24px 40px 24px;
+          pointer-events: none;
+        }
+        @media (min-width: 768px) {
           .hero-content {
-            position: relative; z-index: 8;
-            display: flex; flex-direction: column; justify-content: flex-start; align-items: flex-start;
-            width: 100%; max-width: 1600px; margin: 0 auto;
-            padding: 110px 16px 24px 16px; pointer-events: none;
+            padding: 140px 60px 80px 60px;
           }
-          @media (min-width: 768px) {
-            .hero-content {
-              position: absolute; inset: 0;
-              justify-content: space-between;
-              padding: 160px 40px 100px 40px;
-            }
-          }
-          .hero-content-inner { display: flex; flex-direction: column; align-items: flex-start; gap: 30px; width: 100%; pointer-events: auto; }
+        }
 
+        .hero-content-inner {
+          display: flex;
+          flex-direction: column;
+          align-items: flex-start;
+          gap: 20px;
+          width: 100%;
+          max-width: 480px;
+          pointer-events: auto;
+        }
+
+        .hero-headline {
+          font-size: 22px;
+          font-weight: 500;
+          line-height: 120%;
+          letter-spacing: -0.02em;
+          color: #111111;
+          min-height: 54px;
+        }
+        @media (min-width: 768px) {
           .hero-headline {
-            font-size: 22px; font-weight: 500; line-height: 120%;
-            letter-spacing: -0.02em; color: #111111; max-width: 447px;
+            font-size: 28px;
           }
-          @media (min-width: 768px) { .hero-headline { font-size: 28px; } }
+        }
 
-          /* ===== CANVAS (hidden) ===== */
-          #reveal-canvas { display: none; position: absolute; inset: 0; pointer-events: none; }
+        .word-reveal {
+          opacity: 0;
+          display: inline-block;
+          margin-right: 0.3em;
+          animation: wordReveal 0.35s ease forwards;
+        }
 
-          /* ===== REDUCED MOTION ===== */
-          @media (prefers-reduced-motion: reduce) {
-            .splash { animation: splashHide 0.01s linear forwards; }
-            .splash-box { animation: none !important; }
-            .hero-image-animate, .word-reveal, .cta-animate, .creator-text-animate {
-              animation: none !important; opacity: 1 !important;
-              transform: none !important; filter: none !important; visibility: visible !important;
-            }
+        @keyframes wordReveal {
+          from {
+            opacity: 0;
+            transform: translateY(8px);
+            filter: blur(6px);
           }
-        `}</style>
-      </div>
-    </>
+          to {
+            opacity: 1;
+            transform: translateY(0);
+            filter: blur(0);
+          }
+        }
+
+        /* ===== ALERTS ===== */
+        .auth-alert {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          padding: 12px 16px;
+          border-radius: 14px;
+          font-size: 13px;
+          font-weight: 500;
+          line-height: 1.4;
+          width: 100%;
+          max-width: 380px;
+          animation: alertFadeIn 0.3s ease;
+        }
+        @keyframes alertFadeIn {
+          from { opacity: 0; transform: translateY(-4px); }
+          to { opacity: 1; transform: translateY(0); }
+        }
+        .error-alert {
+          background: rgba(239, 68, 68, 0.12);
+          border: 1px solid rgba(239, 68, 68, 0.35);
+          color: #b91c1c;
+        }
+        .success-alert {
+          background: rgba(16, 185, 129, 0.12);
+          border: 1px solid rgba(16, 185, 129, 0.35);
+          color: #047857;
+        }
+
+        /* ===== FORMS ===== */
+        .login-form {
+          display: flex;
+          flex-direction: column;
+          gap: 16px;
+          width: 100%;
+          max-width: 380px;
+        }
+
+        .input-group {
+          position: relative;
+          width: 100%;
+        }
+
+        .login-input {
+          width: 100%;
+          background: rgba(255, 255, 255, 0.35);
+          border: 1px solid rgba(17, 17, 17, 0.15);
+          border-radius: 16px;
+          padding: 24px 16px 8px 16px;
+          font-size: 15px;
+          color: #111111;
+          outline: none;
+          transition: all 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+          font-family: inherit;
+          backdrop-filter: blur(14px);
+          -webkit-backdrop-filter: blur(14px);
+          box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2), 0 4px 12px rgba(0, 0, 0, 0.03);
+        }
+        .login-input:hover {
+          background: rgba(255, 255, 255, 0.55);
+          border-color: rgba(17, 17, 17, 0.25);
+        }
+        .login-input:focus {
+          background: rgba(255, 255, 255, 0.85);
+          border-color: rgba(17, 17, 17, 0.5);
+          box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.4), 0 8px 24px rgba(0, 0, 0, 0.08);
+        }
+
+        .otp-input {
+          font-family: 'Courier New', Courier, monospace;
+          font-size: 24px;
+          letter-spacing: 8px;
+          font-weight: 700;
+          text-align: center;
+          padding: 26px 16px 8px 16px;
+        }
+
+        .login-label {
+          position: absolute;
+          left: 16px;
+          top: 17px;
+          font-size: 15px;
+          color: rgba(17, 17, 17, 0.6);
+          pointer-events: none;
+          transition: all 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+          font-family: inherit;
+        }
+        .login-input:focus ~ .login-label,
+        .login-input:not(:placeholder-shown) ~ .login-label {
+          top: 7px;
+          font-size: 10px;
+          font-weight: 600;
+          color: #111111;
+          letter-spacing: 0.06em;
+          text-transform: uppercase;
+        }
+
+        .password-toggle-btn {
+          position: absolute;
+          right: 14px;
+          top: 50%;
+          transform: translateY(-50%);
+          background: none;
+          border: none;
+          color: rgba(17, 17, 17, 0.5);
+          cursor: pointer;
+          padding: 6px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          transition: color 0.2s ease;
+        }
+        .password-toggle-btn:hover {
+          color: #111111;
+        }
+
+        .login-meta-row {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          padding: 0 4px;
+          margin-top: -4px;
+        }
+
+        .forgot-link-btn {
+          background: none;
+          border: none;
+          font-size: 12.5px;
+          font-weight: 500;
+          color: #111111;
+          opacity: 0.8;
+          cursor: pointer;
+          transition: all 0.2s ease;
+          text-decoration: underline;
+          text-underline-offset: 3px;
+        }
+        .forgot-link-btn:hover {
+          opacity: 1;
+          color: #0284c7;
+        }
+
+        .back-link-row {
+          display: flex;
+          justify-content: center;
+          margin-top: 4px;
+        }
+
+        .back-btn-text {
+          background: none;
+          border: none;
+          font-size: 13px;
+          font-weight: 500;
+          color: #111111;
+          opacity: 0.75;
+          cursor: pointer;
+          transition: all 0.2s ease;
+        }
+        .back-btn-text:hover {
+          opacity: 1;
+          transform: translateX(-2px);
+        }
+
+        /* ===== CTA BUTTON ===== */
+        .cta-btn {
+          position: relative;
+          overflow: hidden;
+          display: flex;
+          align-items: center;
+          border: none;
+          background: none;
+          cursor: pointer;
+          border-radius: 9999px;
+          padding: 8px;
+          gap: 12px;
+          transition: opacity 0.2s ease;
+        }
+        .cta-btn:disabled {
+          opacity: 0.65;
+          cursor: not-allowed;
+        }
+        .cta-btn-bg {
+          position: absolute;
+          top: 5px;
+          bottom: 5px;
+          left: 8px;
+          width: calc(100% - 8px - 8px - 48px - 12px);
+          border-radius: 9999px;
+          background: white;
+          z-index: 0;
+          transition: width 0.4s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+          box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08);
+        }
+        @media (min-width: 768px) {
+          .cta-btn-bg {
+            width: calc(100% - 8px - 8px - 54px - 12px);
+          }
+        }
+        .cta-btn:hover:not(:disabled) .cta-btn-bg {
+          width: calc(100% - 16px);
+        }
+        .cta-btn-text {
+          position: relative;
+          z-index: 1;
+          color: #111111;
+          font-weight: 500;
+          font-size: 15px;
+          padding: 12px 30px;
+          white-space: nowrap;
+        }
+        @media (min-width: 768px) {
+          .cta-btn-text {
+            font-size: 17px;
+            padding: 16px 36px;
+          }
+        }
+        .cta-btn-circle {
+          position: relative;
+          z-index: 1;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          width: 48px;
+          height: 48px;
+          border-radius: 50%;
+          background: #75c5de;
+          flex-shrink: 0;
+          transition: transform 0.4s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+          box-shadow: 0 4px 12px rgba(117, 197, 222, 0.45);
+        }
+        @media (min-width: 768px) {
+          .cta-btn-circle {
+            width: 54px;
+            height: 54px;
+          }
+        }
+        .cta-btn:hover:not(:disabled) .cta-btn-circle {
+          transform: translateX(-7px);
+        }
+
+        .spinner {
+          width: 18px;
+          height: 18px;
+          border: 2px solid rgba(255, 255, 255, 0.3);
+          border-radius: 50%;
+          border-top-color: white;
+          animation: spin 0.8s linear infinite;
+        }
+        @keyframes spin {
+          to { transform: rotate(360deg); }
+        }
+
+        @keyframes creatorSlideUp {
+          from { transform: translateY(330px); }
+          to { transform: translateY(0); }
+        }
+        .creator-text-animate {
+          transform: translateY(330px);
+          animation: creatorSlideUp 1s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+          animation-delay: 1.2s;
+        }
+      `}</style>
+    </div>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="fixed inset-0 bg-[#e4e4e4] flex items-center justify-center">
+          <div className="w-8 h-8 rounded-full border-2 border-[#75c5de] border-t-transparent animate-spin" />
+        </div>
+      }
+    >
+      <LoginFormInner />
+    </Suspense>
   );
 }
