@@ -505,7 +505,7 @@ export const OTHER_PROJECTS: ProjectDetail[] = [
       {
         id: "ai-3",
         title: "Multi-tenant\nSaaS",
-        image: "",
+        image: "/projects/ai-career/mainpage.png",
         credit: "AI OS · ARCHITECTURE",
         meta: ["MICROSERVICES", "REDIS"],
         accent: "#102210",

@@ -1,8 +1,14 @@
-# Exclude unrelated local directories & runtime secrets from Vercel builds
-projects/
-Portfolio Journey/
-Program Files/
-data/auth-credentials.json
-data/views.json
-.env
-.env*.local
+# Exclude ONLY root-level unrelated local directories & runtime secrets from Vercel builds
+/projects/
+/Portfolio Journey/
+/Program Files/
+/data/auth-credentials.json
+/data/views.json
+/.env
+/.env*.local
+
+# Explicitly keep portfolio project assets and admin projects route
+!public/projects/
+!public/projects/**
+!app/admin/projects/
+!app/admin/projects/**
