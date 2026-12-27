@@ -343,7 +343,7 @@ export function createRibbonCards(items: RibbonCardItem[]): RibbonCardRuntime[] 
       v.loop = true;
       v.playsInline = true;
       v.preload = "auto";
-      v.src = item.src;
+      v.src = item.src.startsWith("/projects/") && !item.src.includes("?") ? `${item.src}?v=2` : item.src;
       v.setAttribute("playsinline", "");
       video = v;
 
@@ -376,7 +376,7 @@ export function createRibbonCards(items: RibbonCardItem[]): RibbonCardRuntime[] 
           paintCardCanvas(canvas, item, img);
           cTex.needsUpdate = true;
         };
-        img.src = item.src;
+        img.src = item.src.startsWith("/projects/") && !item.src.includes("?") ? `${item.src}?v=2` : item.src;
       }
     }
 

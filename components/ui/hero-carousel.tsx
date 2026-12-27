@@ -51,6 +51,9 @@ const GRAIN =
 const clamp = (n: number, min: number, max: number) =>
   Math.min(max, Math.max(min, n))
 
+const withMediaVersion = (src: string) =>
+  src && src.startsWith("/projects/") && !src.includes("?") ? `${src}?v=2` : src
+
 export function HeroCarousel({
   items,
   index: controlled,
@@ -200,7 +203,7 @@ export function HeroCarousel({
           {active.image && (
             active.image.endsWith('.mp4') ? (
               <video
-                src={active.image}
+                src={withMediaVersion(active.image)}
                 autoPlay
                 loop
                 muted
@@ -209,7 +212,7 @@ export function HeroCarousel({
               />
             ) : (
               <motion.img
-                src={active.image}
+                src={withMediaVersion(active.image)}
                 alt=""
                 aria-hidden
                 draggable={false}
@@ -354,7 +357,7 @@ export function HeroCarousel({
               {item.image && (
                 item.image.endsWith('.mp4') ? (
                   <video
-                    src={item.image}
+                    src={withMediaVersion(item.image)}
                     autoPlay
                     loop
                     muted
@@ -364,7 +367,7 @@ export function HeroCarousel({
                   />
                 ) : (
                   <img
-                    src={item.image}
+                    src={withMediaVersion(item.image)}
                     alt=""
                     draggable={false}
                     className="h-full w-full object-cover"
