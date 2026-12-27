@@ -208,6 +208,7 @@ export function SlideshowBackground() {
                 fill
                 sizes="100vw"
                 quality={90}
+                unoptimized
                 priority
                 style={{ objectFit: "cover" }}
               />
